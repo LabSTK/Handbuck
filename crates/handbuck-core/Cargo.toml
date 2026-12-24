@@ -1,0 +1,20 @@
+[package]
+name = "handbuck-core"
+description = "The core of Handbuck: everything that is true about a document. No window, no Tauri."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# Lets the xtask generate the TypeScript message types. Never part of a build that ships.
+typescript = ["dep:ts-rs"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ts-rs = { version = "12", optional = true, features = ["no-serde-warnings"] }
+
+[lints]
+workspace = true
