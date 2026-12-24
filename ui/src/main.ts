@@ -2,6 +2,8 @@ import './shell/shell.css';
 import { clock, createBridge, reportToHarness } from '#platform';
 import { mountShell } from '#shell';
 
+const scriptStarted = clock();
+
 // Only when the harness started the page: note from the first moment what the content security
 // policy refuses, so that a test can show the page tried nothing it may not do.
 const harness = window.__handbuckHarness;
@@ -33,6 +35,7 @@ version.catch(() => shell.showCoreDidNotAnswer());
 // Only when the harness started the page: report the steps it measures.
 if (harness) {
   const steps = (async () => ({
+    script: scriptStarted,
     shell: await shellPainted,
     version: await version.then(painted),
   }))();

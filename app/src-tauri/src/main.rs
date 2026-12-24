@@ -24,6 +24,7 @@ fn main() {
     let result = tauri::Builder::default()
         .manage(harness)
         .setup(move |app| {
+            for_setup.mark("setup");
             // The window is made here, by the native side, before any of the page's code can
             // run: the web view needs about 300 ms of its own before that.
             let mut window = tauri::WebviewWindowBuilder::new(

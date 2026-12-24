@@ -43,6 +43,7 @@ export async function serve(folder) {
     return existsSync(file) ? file : null;
   };
 
+  let sent = 0;
   const server = createServer((request, response) => {
     const file = find(request.url ?? '/');
     if (!file) {
@@ -61,11 +62,14 @@ export async function serve(folder) {
       headers['Content-Encoding'] = 'gzip';
     }
     headers['Content-Length'] = body.length;
+    sent += body.length;
     response.writeHead(200, headers).end(body);
   });
   const port = await new Promise((ready) => server.listen(0, '127.0.0.1', () => ready(server.address().port)));
   return {
     url: `http://127.0.0.1:${port}/`,
+    /** The bytes of every file sent so far, as they went over the wire: compressed. */
+    sent: () => sent,
     close: () => new Promise((closed) => server.close(closed)),
   };
 }

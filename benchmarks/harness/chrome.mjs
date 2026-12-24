@@ -7,9 +7,8 @@ export function launchChrome({ headless = true } = {}) {
 }
 
 /**
- * Loads the built page as the harness, waits for its report and returns it with what the
- * browser saw: every request the page made, and the bytes that came over the wire.
- * The page is left open for the caller, who closes the context.
+ * Loads the built page as the harness, waits for its report and returns it with every request
+ * the page and its worker made. The page is left open for the caller, who closes the context.
  */
 export async function loadPage(context, url, { task = null, network = null } = {}) {
   const page = await context.newPage();
@@ -23,10 +22,6 @@ export async function loadPage(context, url, { task = null, network = null } = {
   const session = await context.newCDPSession(page);
   await session.send('Network.enable');
   if (network) await session.send('Network.emulateNetworkConditions', network);
-  let transferred = 0;
-  session.on('Network.loadingFinished', (event) => {
-    transferred += event.encodedDataLength;
-  });
   const requests = [];
   context.on('request', (request) => requests.push(request.url()));
   const errors = [];
@@ -42,7 +37,7 @@ export async function loadPage(context, url, { task = null, network = null } = {
     throw new Error(`the page did not report: ${String(error.message).split('\n')[0]} ${errors.join('; ')}`);
   }
   const report = await page.evaluate(() => window.__handbuckReport);
-  return { ...report, requests, transferred, errors, page };
+  return { ...report, requests, errors, page };
 }
 
 /** A connection of 20 Mbps down with 20 ms of delay, the "first visit" of the budgets. */
