@@ -1,0 +1,1 @@
+{ "kind": "request", "protects": "Error code bad_request: a request that is not JSON at all." }

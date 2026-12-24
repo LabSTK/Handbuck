@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { readCases, runCases } from './runner.mjs';
+
+// A stand-in for the core: the kind "upper" gives the input in capital letters.
+const standIn = (kind, input) => (kind === 'upper' ? Buffer.from(input.toString('utf8').toUpperCase()) : null);
+
+function withCases(cases, work) {
+  const folder = mkdtempSync(join(tmpdir(), 'handbuck-conformance-'));
+  try {
+    for (const [name, files] of Object.entries(cases)) {
+      mkdirSync(join(folder, name));
+      for (const [file, content] of Object.entries(files)) writeFileSync(join(folder, name, file), content);
+    }
+    return work(folder);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+const upper = (input, expected) => ({
+  'case.json': '{ "kind": "upper", "protects": "the runner" }',
+  'input.txt': input,
+  'expected.txt': expected,
+});
+
+// Protects the conformance runner: cases are read from files, and one that agrees passes.
+test('a case that agrees passes', async () => {
+  await withCases({ a: upper('deer', 'DEER') }, async (folder) => {
+    const cases = readCases(folder);
+    assert.deepEqual(
+      cases.map((one) => [one.name, one.kind]),
+      [['a', 'upper']],
+    );
+    assert.deepEqual(await runCases(cases, standIn), []);
+  });
+});
+
+// Protects the conformance runner: one differing byte, here a line ending, is a failure.
+test('a case that differs by one byte fails', async () => {
+  await withCases({ a: upper('deer', 'DEER'), b: upper('deer', 'DEER\n') }, async (folder) => {
+    const failures = await runCases(readCases(folder), standIn);
+    assert.deepEqual(failures, [{ name: 'b', reason: 'the bytes differ', expected: 'DEER\n', actual: 'DEER' }]);
+  });
+});
+
+// Protects the conformance runner: a kind the subject does not know fails; it is not skipped.
+test('an unknown kind fails', async () => {
+  const lower = { ...upper('DEER', 'deer'), 'case.json': '{ "kind": "lower" }' };
+  await withCases({ a: lower }, async (folder) => {
+    const failures = await runCases(readCases(folder), standIn);
+    assert.equal(failures.length, 1);
+    assert.match(failures[0].reason, /does not know the kind "lower"/);
+  });
+});
+
+// Protects the conformance runner: a case with a missing file is an error, not a pass.
+test('a case without its expected file is an error', async () => {
+  await withCases({ a: { 'case.json': '{ "kind": "upper" }', 'input.txt': 'deer' } }, async (folder) => {
+    assert.throws(() => readCases(folder), /expected one file named expected/);
+  });
+});
