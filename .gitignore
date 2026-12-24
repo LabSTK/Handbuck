@@ -1,0 +1,18 @@
+# Build output
+/target/
+/dist/
+node_modules/
+/ui/dist-app/
+/ui/dist-web/
+/ui/src/bridge/wasm/
+
+# The generated and the fetched corpus (corpus/README.md)
+/corpus/generated/
+/corpus/fetched/
+
+# Local files
+.DS_Store
+*.local
+
+# Written by the build of the shell
+/app/src-tauri/gen/

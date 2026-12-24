@@ -1,0 +1,28 @@
+# Source files: line endings are normalised to LF in the repository and in every checkout.
+* text=auto eol=lf
+
+*.rs    text eol=lf
+*.toml  text eol=lf
+*.ts    text eol=lf
+*.tsx   text eol=lf
+*.mjs   text eol=lf
+*.svelte text eol=lf
+*.json  text eol=lf
+*.html  text eol=lf
+*.css   text eol=lf
+*.md    text eol=lf
+*.lock  text eol=lf
+
+# Binary files.
+*.png   binary
+*.icns  binary
+*.ico   binary
+*.wasm  binary
+
+# Test documents: git never converts a byte of them. These lines come last so that they win.
+/corpus/**       -text
+/conformance/**  -text
+/corpus/*.mjs            text eol=lf
+/corpus/README.md        text eol=lf
+/conformance/*.mjs       text eol=lf
+/conformance/README.md   text eol=lf
