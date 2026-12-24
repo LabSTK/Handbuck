@@ -1,0 +1,105 @@
+# Speed
+
+Speed is the first priority of Handbuck. This page holds the budgets with their status, what runs
+between launch and the first document, and the last numbers recorded for each machine. Every change
+that could move a number updates it. How the numbers are taken is in
+[benchmarks/README.md](../benchmarks/README.md).
+
+**As of 0.1.0 no document is read.** What can be measured is an empty app and an empty page: a
+window, the shell (an empty tree and a tab bar), and the version asked of the core.
+
+## Budgets
+
+The aim is 0.5 s for a warm start and 1.0 s for a cold one, to the last-open document visible and
+scrollable. Opening in about a second is an aim, not a pass-or-fail test. A budget that is missed
+is stated here with its number and the reason, and the owner decides whether it stands.
+
+### Opening, from launch
+
+| Step | Budget | Status |
+|---|---|---|
+| Window on screen | 150 ms | **Missed: 222 ms** (0.1.0). The owner has not yet decided whether the budget stands. See "Where the start goes" |
+| Shell painted: tabs, an empty tree | 300 ms | **Missed: 402 ms** (0.1.0). The same |
+| The last-open document visible and scrollable | 600 ms | Not built yet |
+| Fully interactive: typing, switching files | 1,000 ms | Not built yet. The empty app has everything on screen at 436 ms |
+| The rest of the tree, the search index, diagrams | After that, in the background | Not built yet |
+
+### In a session
+
+| Action | Budget | Status |
+|---|---|---|
+| A change made outside the app, to its repaint | Under 100 ms | Not built yet |
+| A keystroke, to its paint | One frame (16.7 ms at 60 Hz), in a 20,000-line document too | Not built yet |
+| Switching to another open document | Under 50 ms | Not built yet |
+| Switching to another project | No slower than a warm start | Not built yet |
+| The first screen of a 1 MB document | Under 200 ms | Not built yet |
+| Finding a file by name in a project of 100,000 files | Results while typing | Not built yet |
+| Memory after a day left open | Flat: no growth with hours of use | Not built yet |
+
+### Size
+
+| What | Budget | Status |
+|---|---|---|
+| The app | Under 15 MB | Within: 3.6 MB (0.1.0, macOS) |
+| The browser version, downloaded before the first document shows | Under 1 MB compressed | Within: 46 KB (0.1.0), of which the core is about 36 KB |
+| The browser version, first visit at 20 Mbps, to everything on screen | Under 0.5 s | Within: 167 ms (0.1.0), with no document |
+
+## Where the start goes
+
+The warm start of the empty desktop app on the Mac below, 0.1.0, median of 20 launches:
+
+| Reached at | Step | What the time before it is |
+|---|---|---|
+| 6 ms | The program's own first line | The system starting the program |
+| 118 ms | Tauri hands over to the shell | Tauri and the system's application framework starting. None of it is Handbuck's code |
+| 222 ms | The window, with its web view, is made | Creating the window and the system's web view |
+| 353 ms | The page's own first line | The web view starting and loading the page from the app |
+| 402 ms | The shell is painted | The interface starting, and the two frames it takes to know a paint happened |
+| 436 ms | The version is painted | One request to the core and back, and its paint |
+
+About 350 ms pass before any code of the page runs, and Handbuck decides almost none of it. That is
+why the two missed budgets are missed: they were set before any Tauri app was measured step by
+step, and an earlier trial app had the same shape. Removing the app's default menu was tried and
+changed nothing. What Handbuck can decide is everything after 353 ms.
+
+## What runs between launch and the first document
+
+Nothing may be added to this list without saying why.
+
+1. The shell reads one environment variable, to learn whether the benchmark harness started it.
+2. Tauri starts.
+3. The shell makes the window and its web view. The window is made by the native side, not by the
+   page.
+4. The web view loads the page: one HTML file, one style sheet, one script. In the browser version
+   also the worker's script and the core as WebAssembly, which load while the shell is painted.
+5. The interface mounts the shell and asks the core for its version.
+
+There is no document yet. Nothing is indexed, no history is read, no network is used, no update is
+checked for.
+
+## What a change must hold to
+
+1. The budgets it touches were measured with the harness. A miss is stated with its number and the
+   reason.
+2. No number recorded earlier got worse by more than the noise.
+3. Nothing new runs between launch and the first document, or the list above says why.
+4. Nothing new works on the thread that draws for longer than a frame.
+5. Anything heavy loads on first use, and a test shows it absent from the first load.
+6. What it adds to the size of the app and of the page is stated.
+
+## Recorded numbers
+
+Numbers belong to a machine and are compared only with earlier numbers from the same machine. The
+full records are in `benchmarks/records/`. Times are medians in milliseconds, with the spread
+(highest minus lowest run) in brackets.
+
+### Apple M2 Pro, macOS (`darwin-arm64-apple-m2-pro`)
+
+| Version | Date | Window | Shell painted | Version painted | App | Page: shell, first visit | Page: everything, 20 Mbps | Page download |
+|---|---|---|---|---|---|---|---|---|
+| 0.1.0 | 2026-12-24 | 222 (24) | 402 (36) | 436 (35) | 3.6 MB | 53 (11) | 167 (19) | 46 KB |
+
+A second run on the same day agreed within the spread for every step: window 220, shell 402,
+version 436.
+
+Not measured: a cold start after a restart of the machine, and anything on Windows or Linux.

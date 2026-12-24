@@ -1,0 +1,97 @@
+[
+  {
+    "date": "2026-12-24",
+    "version": "0.1.0",
+    "commit": "4df93f2",
+    "measures": {
+      "app.main": {
+        "runs": 20,
+        "median": 6.1,
+        "min": 5,
+        "max": 7.1,
+        "spread": 2.1
+      },
+      "app.setup": {
+        "runs": 20,
+        "median": 117.7,
+        "min": 106.1,
+        "max": 130.8,
+        "spread": 24.7
+      },
+      "app.window": {
+        "runs": 20,
+        "median": 222.3,
+        "min": 209.5,
+        "max": 233.4,
+        "spread": 23.9
+      },
+      "app.script": {
+        "runs": 20,
+        "median": 353,
+        "min": 333,
+        "max": 373,
+        "spread": 40
+      },
+      "app.shell": {
+        "runs": 20,
+        "median": 402,
+        "min": 384,
+        "max": 420,
+        "spread": 36
+      },
+      "app.version": {
+        "runs": 20,
+        "median": 436,
+        "min": 417,
+        "max": 452,
+        "spread": 35
+      },
+      "app.bytes": 3772447,
+      "page.first-visit.script": {
+        "runs": 10,
+        "median": 14.6,
+        "min": 9.8,
+        "max": 19.2,
+        "spread": 9.4
+      },
+      "page.first-visit.shell": {
+        "runs": 10,
+        "median": 52.8,
+        "min": 49.9,
+        "max": 60.6,
+        "spread": 10.7
+      },
+      "page.first-visit.version": {
+        "runs": 10,
+        "median": 84,
+        "min": 72.2,
+        "max": 299.3,
+        "spread": 227.1
+      },
+      "page.first-visit-20mbps.shell": {
+        "runs": 10,
+        "median": 97,
+        "min": 94.6,
+        "max": 106.5,
+        "spread": 11.9
+      },
+      "page.first-visit-20mbps.version": {
+        "runs": 10,
+        "median": 166.6,
+        "min": 158.7,
+        "max": 177.2,
+        "spread": 18.5
+      },
+      "page.repeat-visit.version": {
+        "runs": 10,
+        "median": 78.9,
+        "min": 66.9,
+        "max": 97.5,
+        "spread": 30.6
+      },
+      "page.download.bytes": 46204,
+      "page.files.bytes": 115709,
+      "page.files.compressed.bytes": 46749
+    }
+  }
+]
