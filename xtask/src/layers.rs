@@ -68,7 +68,7 @@ const HTML_SINKS: [&str; 11] = [
     "setHTMLUnsafe",
     "parseHTMLUnsafe",
 ];
-const INTERFACE_SOURCE: [&str; 7] = [".ts", ".tsx", ".js", ".mjs", ".svelte", ".html", ".css"];
+const INTERFACE_SOURCE: [&str; 6] = [".ts", ".tsx", ".js", ".mjs", ".html", ".css"];
 
 /// The violations in one file. `file` is relative to the repository, with `/` between its parts.
 pub fn check_file(file: &str, text: &str) -> Vec<Violation> {
@@ -292,7 +292,7 @@ mod tests {
             vec![TAURI_ONLY_BEHIND_BRIDGE]
         );
         assert_eq!(
-            rules("ui/src/shell/Tree.svelte", planted),
+            rules("ui/src/shell/tree.tsx", planted),
             vec![TAURI_ONLY_BEHIND_BRIDGE]
         );
         assert_eq!(

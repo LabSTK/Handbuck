@@ -1,6 +1,6 @@
 import { render } from 'preact';
-import { messages } from '../../messages';
-import type { Shell } from '../shell';
+import { messages } from '../messages';
+import type { Shell } from './shell';
 
 function ShellView({ line }: { line: string }) {
   return (

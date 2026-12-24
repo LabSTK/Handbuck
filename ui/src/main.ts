@@ -1,6 +1,6 @@
 import './shell/shell.css';
 import { clock, createBridge, reportToHarness } from '#platform';
-import { mountShell } from '#shell';
+import { mountShell } from './shell/mount';
 
 const scriptStarted = clock();
 

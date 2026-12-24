@@ -6,8 +6,8 @@
       "!**/dist",
       "!**/dist-app",
       "!**/dist-web",
+      "!**/*.md",
       "!ui/src/bridge/wasm",
-      "!**/*.svelte",
       "!ui/src/bridge/messages.ts",
       "!app/src-tauri/gen",
       "!target",
@@ -20,6 +20,6 @@
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
   "javascript": { "formatter": { "quoteStyle": "single" } },
-  "linter": { "enabled": true, "rules": { "recommended": true } },
+  "linter": { "enabled": true },
   "assist": { "actions": { "source": { "organizeImports": "on" } } }
 }

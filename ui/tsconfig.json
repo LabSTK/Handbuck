@@ -16,8 +16,7 @@
     "jsxImportSource": "preact",
     "types": ["vite/client"],
     "paths": {
-      "#platform": ["./src/bridge/platform.app.ts"],
-      "#shell": ["./src/shell/svelte/mount.ts"]
+      "#platform": ["./src/bridge/platform.app.ts"]
     }
   },
   "include": ["src"]

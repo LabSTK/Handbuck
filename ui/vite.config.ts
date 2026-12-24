@@ -1,5 +1,4 @@
 import { fileURLToPath } from 'node:url';
-import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
 
 // The policy of the page in a browser. The desktop app's is in `app/src-tauri/tauri.conf.json`,
@@ -32,21 +31,19 @@ function contentSecurityPolicy(): Plugin {
 const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 // `--mode app` builds the interface for the desktop app, `--mode web` the page for a browser.
-// HANDBUCK_UI_FRAMEWORK picks the framework the shell is built with while P00 measures both.
 export default defineConfig(({ mode }) => {
   const target = mode === 'web' ? 'web' : 'app';
-  const framework = process.env.HANDBUCK_UI_FRAMEWORK === 'preact' ? 'preact' : 'svelte';
   return {
     base: './',
     resolve: {
       alias: {
         '#platform': source(`./src/bridge/platform.${target}.ts`),
-        '#shell': source(`./src/shell/${framework}/mount.${framework === 'preact' ? 'tsx' : 'ts'}`),
       },
     },
+    // The interface is written with Preact (docs/adr/0001-the-interface-is-written-with-preact.md).
     oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
     build: {
-      outDir: process.env.HANDBUCK_UI_OUT ?? `dist-${target}`,
+      outDir: `dist-${target}`,
       emptyOutDir: true,
       target: 'es2023',
       // No inline script and no data: address, so the content security policy can forbid both.
@@ -55,7 +52,7 @@ export default defineConfig(({ mode }) => {
       reportCompressedSize: true,
     },
     worker: { format: 'es' },
-    plugins: [...(framework === 'svelte' ? [svelte()] : []), ...(target === 'web' ? [contentSecurityPolicy()] : [])],
+    plugins: target === 'web' ? [contentSecurityPolicy()] : [],
     test: { include: ['src/**/*.test.ts'] },
   };
 });
