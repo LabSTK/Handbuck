@@ -18,8 +18,8 @@ is stated here with its number and the reason, and the owner decides whether it 
 
 | Step | Budget | Status |
 |---|---|---|
-| Window on screen | 150 ms | **Missed: 222 ms** (0.1.0). The owner has not yet decided whether the budget stands. See "Where the start goes" |
-| Shell painted: tabs, an empty tree | 300 ms | **Missed: 402 ms** (0.1.0). The same |
+| Window on screen | 250 ms | Within: 222 ms (0.1.0). The budget was 150 ms until the owner moved it on 2026-12-24. See "Where the start goes" |
+| Shell painted: tabs, an empty tree | 450 ms | Within: 402 ms (0.1.0). The budget was 300 ms until the owner moved it on 2026-12-24 |
 | The last-open document visible and scrollable | 600 ms | Not built yet |
 | Fully interactive: typing, switching files | 1,000 ms | Not built yet. The empty app has everything on screen at 436 ms |
 | The rest of the tree, the search index, diagrams | After that, in the background | Not built yet |
@@ -57,10 +57,12 @@ The warm start of the empty desktop app on the Mac below, 0.1.0, median of 20 la
 | 402 ms | The shell is painted | The interface starting, and the two frames it takes to know a paint happened |
 | 436 ms | The version is painted | One request to the core and back, and its paint |
 
-About 350 ms pass before any code of the page runs, and Handbuck decides almost none of it. That is
-why the two missed budgets are missed: they were set before any Tauri app was measured step by
-step, and an earlier trial app had the same shape. Removing the app's default menu was tried and
-changed nothing. What Handbuck can decide is everything after 353 ms.
+About 350 ms pass before any code of the page runs, and Handbuck decides almost none of it. The
+first two budgets were 150 and 300 ms, set before any Tauri app was measured step by step; the
+empty app missed both, and an earlier trial app had the same shape. Removing the app's default menu
+was tried and changed nothing. The owner moved the two budgets to 250 and 450 ms on 2026-12-24.
+What Handbuck can decide is everything after 353 ms, and the later budgets (600 ms to the document,
+1,000 ms to fully interactive) are unchanged.
 
 ## What runs between launch and the first document
 

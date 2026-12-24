@@ -1,6 +1,6 @@
 {
-  "app.window": 150,
-  "app.shell": 300,
+  "app.window": 250,
+  "app.shell": 450,
   "app.bytes": 15728640,
   "page.download.bytes": 1048576,
   "page.first-visit-20mbps.version": 500
