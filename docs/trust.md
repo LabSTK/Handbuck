@@ -1,0 +1,52 @@
+# Trust
+
+Handbuck works on a person's own documents, in a folder that other tools and agents also write to,
+and it opens documents that other people wrote. This page lists what it must never do, how each is
+prevented, and what of that is built. Every change updates the lines it touched.
+
+**As of 0.1.0 no document is read.** Most lines are therefore "not built yet". The lines about
+running code and calling out have their first part: the policy of the page, and the proof that the
+empty app and the empty page reach nothing but themselves.
+
+## What must never happen
+
+| # | Never | How it is prevented | Status |
+|---|---|---|---|
+| T1 | Opening, looking at or saving a document without an edit changes a byte of it | The document in memory is the file's own text, never a tree written back. A save happens only when there is an operation. Line endings, a byte-order mark and the last line's ending are kept as found | Not built yet. Nothing reads or writes a document |
+| T2 | An edit changes bytes outside the place it was made | Every edit is the replacement of one source range. A property test edits every block of every corpus document and compares the rest byte for byte | Not built yet |
+| T3 | Something the app does not understand is dropped, hidden or rewritten | Unknown syntax is shown as source. The app writes canonical Markdown only for text it was asked to write | Not built yet |
+| T4 | A change made outside the app is overwritten by a save | A save writes only if the file is still what the app last read; otherwise the two are merged first. Two changes to the same block are a conflict for that block, shown to the person; the file keeps the outside change until they decide | Not built yet |
+| T5 | A half-written file is left behind, or shown | Writing goes to a temporary file in the same folder, then a rename. A file that is being written by someone else is read again until two reads agree | Not built yet |
+| T6 | A document runs code | Raw HTML is shown through a fixed list of allowed tags and attributes. No script, no event handler, no `javascript:` address survives. The page has a content security policy that forbids inline script. Diagrams are drawn in their strict mode | **In part (0.1.0).** The content security policy is in place in the app and in the page: no inline script, no origin but the page's own. Tests: `tests/built/calls-nothing-but-itself.test.mjs` tries an inline script in the built app and in the built page and sees the policy refuse it; it reads both policies as written; it finds no script inside the built HTML. The layer check fails on HTML put on the page by the interface (`xtask/src/layers.rs`, with a planted fault). The allowed list for raw HTML is not built yet: no document is shown |
+| T7 | Opening a document makes the app call out | Remote images are not loaded until the person allows them for the project. There is no telemetry and no update check. A link opens in the system's browser only on a click, with its address shown | **In part (0.1.0).** The built app loads nothing but itself and its policy refuses a connection to another origin (`tests/built/calls-nothing-but-itself.test.mjs`). The desktop app links no network client on the system it is built on (`xtask/src/layers.rs`, rule 4, with a planted fault). Images and links are not built yet |
+| T8 | The app writes outside the project and its own data folder | Every path is resolved and checked against the project's folder before a write. A link out of the project (a symbolic link, `..`) is not followed for writing | Not built yet. The app writes no file, with one exception that is not for people: started by the benchmark harness, it appends its report to the file the harness names (`benchmarks/README.md`) |
+| T9 | A file makes the app crash, hang or eat the machine | Limits on size and nesting, checked before the work. A file that is not text is said to be so. Every error of a reader becomes an error code with the file's name | Not built yet |
+| T10 | The app writes into a document something nobody asked for | Review compares versions and leaves no marks. "Last looked at" is kept in the app's data. An anchor is added only when a person asks for a link to that spot | Not built yet |
+| T11 | History is lost or damaged by a crash, or when two copies of a project meet | Every record of history is a file that is written once, named by the hash of its content, and never changed. Two copies merge by adding each other's files. A record is checked against its name when read | Not built yet |
+| T12 | The approved text contains a change nobody approved | The approved text is built only from approved operations. A property test mixes edits, outside edits, approvals and rejections and compares | Not built yet |
+| T13 | The browser version reaches a file outside the picked folder, or sends a file anywhere | The browser enforces the first. For the second there is no server and no code that opens a connection; a test watches the page's requests | **In part (0.1.0).** A test watches every request of the built page and of its worker, and finds none to anywhere but the place the page was loaded from (`tests/built/calls-nothing-but-itself.test.mjs`). No folder can be picked yet |
+
+## How the proof for T7 is put together
+
+The system's web view on macOS does not list what a page loaded from the app's own files, so "the
+app loaded nothing from elsewhere" is shown in three parts: the page lives at the app's own
+address; in a normal run its content security policy had nothing to refuse; and a second run shows
+that the policy does refuse an inline script and a connection to another origin. That the native
+side can open no connection is the layer check on the crates the app is linked from.
+
+## What is not protected
+
+- **Other tools on the machine see unapproved text.** With approvals on, an outside edit stays in
+  the file until it is approved or rejected.
+- **Without a server, an approval can be faked** by a tool that rewrites the hidden project folder.
+- **A person who deletes the hidden project folder** loses the history. The documents are unharmed.
+- **A person or tool that edits a file while the app shows a conflict for it.**
+- **Documents on disk are not encrypted.**
+- **Flaws in the system's web view, in the parser or in the sanitiser.**
+- **What a remote image's server learns,** once the person allows remote images for a project.
+- **Known flaws in dependencies are not checked for** (0.1.0). The licence check reads the lock
+  files; nothing compares them with a list of known flaws
+  ([decision 0002](adr/0002-licences-are-checked-by-the-xtask.md)).
+- **The check for network clients covers the system the app is built on** (0.1.0). On Windows and
+  Linux, Tauri itself brings in an HTTP client. Whether it can be left out there is for the phase
+  that builds those systems.
