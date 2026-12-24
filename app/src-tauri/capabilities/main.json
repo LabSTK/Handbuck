@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "What the page in the main window may ask of the shell: the two commands of the app, and nothing of Tauri's own.",
+  "windows": ["main"],
+  "permissions": ["allow-bridge-request", "allow-harness-report"]
+}

@@ -1,0 +1,26 @@
+[package]
+name = "handbuck-app"
+description = "The shell of Handbuck: it opens the window, hosts the system's web view and passes messages."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "handbuck-app"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+handbuck-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Default features are off: no access-control changes at run time, and nothing a phase has not
+# asked for. What Linux needs (x11, dbus) is decided in P07.
+tauri = { version = "2", default-features = false, features = ["wry", "compression", "common-controls-v6"] }
+
+[lints]
+workspace = true
