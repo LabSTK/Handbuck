@@ -1084,7 +1084,7 @@ dependencies = [
 
 [[package]]
 name = "handbuck-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "handbuck-core",
  "serde",
@@ -1095,7 +1095,7 @@ dependencies = [
 
 [[package]]
 name = "handbuck-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1104,7 +1104,7 @@ dependencies = [
 
 [[package]]
 name = "handbuck-wasm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "handbuck-core",
  "wasm-bindgen",
@@ -3837,7 +3837,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "handbuck-core",
  "serde",

@@ -4,9 +4,10 @@ Handbuck works on a person's own documents, in a folder that other tools and age
 and it opens documents that other people wrote. This page lists what it must never do, how each is
 prevented, and what of that is built. Every change updates the lines it touched.
 
-**As of 0.1.0 no document is read.** Most lines are therefore "not built yet". The lines about
+**As of 0.1.1 no document is read.** Most lines are therefore "not built yet". The lines about
 running code and calling out have their first part: the policy of the page, and the proof that the
-empty app and the empty page reach nothing but themselves.
+empty app and the empty page reach nothing but themselves. 0.1.1 holds the fixes from the review
+of 0.1.0; where it changed what a line says, the line names it.
 
 ## What must never happen
 
