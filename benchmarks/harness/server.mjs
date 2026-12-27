@@ -18,7 +18,10 @@ const TYPES = {
 };
 const COMPRESSIBLE = /^(text\/|application\/(json|wasm)|image\/svg)/;
 
-export async function serve(folder) {
+/**
+ * `refuse` is for tests: a path it says yes to gets no answer at all, as when the network fails.
+ */
+export async function serve(folder, { refuse = () => false } = {}) {
   const cache = new Map();
   const load = (file) => {
     let entry = cache.get(file);
@@ -44,12 +47,21 @@ export async function serve(folder) {
   };
 
   let sent = 0;
+  const asked = [];
   const server = createServer((request, response) => {
+    const path = decodeURIComponent((request.url ?? '/').split('?')[0]);
+    if (refuse(path)) {
+      asked.push({ path, answer: 'refused' });
+      request.socket.destroy();
+      return;
+    }
     const file = find(request.url ?? '/');
     if (!file) {
+      asked.push({ path, answer: 'not found' });
       response.writeHead(404).end('not found');
       return;
     }
+    asked.push({ path, answer: 'sent' });
     const entry = load(file);
     const accepts = String(request.headers['accept-encoding'] ?? '');
     const headers = { 'Content-Type': entry.type, 'Cache-Control': 'public, max-age=3600', Vary: 'Accept-Encoding' };
@@ -70,6 +82,8 @@ export async function serve(folder) {
     url: `http://127.0.0.1:${port}/`,
     /** The bytes of every file sent so far, as they went over the wire: compressed. */
     sent: () => sent,
+    /** Every path asked for so far, in order, with how it was answered: sent, not found, refused. */
+    asked: () => asked.map((one) => ({ ...one })),
     close: () => new Promise((closed) => server.close(closed)),
   };
 }

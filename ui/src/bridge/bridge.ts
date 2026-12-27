@@ -11,8 +11,31 @@
 import type { Request, Response } from './messages';
 
 export interface Bridge {
-  /** Asks the core one thing. The promise resolves with the core's answer, which may be an error. */
+  /**
+   * Asks the core one thing. The promise resolves with the core's answer, which may be an error.
+   * It is rejected, with `CoreUnreachable`, when the core cannot be reached at all.
+   */
   request(request: Request): Promise<Response>;
+}
+
+/**
+ * Why a request got no answer: the core could not be reached. It is not a response, because the
+ * core never wrote one. `reason` is a code for a developer; what a person reads comes from the
+ * catalogue of messages.
+ */
+export class CoreUnreachable extends Error {
+  constructor(
+    readonly reason:
+      | 'worker_failed'
+      | 'core_did_not_start'
+      | 'unreadable_answer'
+      | 'shell_call_failed'
+      /** A test said so, through `FakeBridge`. */
+      | 'scripted',
+  ) {
+    super(`the core cannot be reached: ${reason}`);
+    this.name = 'CoreUnreachable';
+  }
 }
 
 /**

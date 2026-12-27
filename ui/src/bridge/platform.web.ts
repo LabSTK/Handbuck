@@ -3,7 +3,9 @@
 import type { Bridge } from './bridge';
 import { WorkerBridge } from './worker';
 
-export const createBridge = (): Bridge => new WorkerBridge();
+/** The core as WebAssembly, in a worker of its own. */
+export const createBridge = (): Bridge =>
+  new WorkerBridge(new Worker(new URL('./core.worker.ts', import.meta.url), { type: 'module' }));
 
 /** The clock of the harness's steps: milliseconds since the page started to load. */
 export const clock = (): number => performance.now();

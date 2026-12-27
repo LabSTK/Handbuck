@@ -12,9 +12,12 @@ interface Bridge {
 }
 ```
 
-One request gets one response. The promise always resolves: a request the core cannot answer is
-answered with a response of type `error`. Requests may be made at the same time; each gets its own
+One request gets one response. A request the core cannot answer is answered with a response of
+type `error`: the promise resolves. Requests may be made at the same time; each gets its own
 answer.
+
+The promise is rejected in one case only: **the core cannot be reached** (below). Nothing answers
+then, so there is no response, and a `Bridge` never makes one up: the core alone writes responses.
 
 The core sends nothing by itself yet. Events from the core to the interface are added by the phase
 that first needs them (live updates).
@@ -24,12 +27,33 @@ that first needs them (live updates).
 | Name | Where it runs | How it reaches the core |
 |---|---|---|
 | `TauriBridge` | The desktop app | The Tauri command `bridge_request`, which takes the request as JSON text and returns the response as JSON text. The command runs off the thread that draws |
-| `WorkerBridge` | A browser | A worker that holds the core as WebAssembly. It is sent `{ id, request }` with the request as JSON text and answers `{ id, response }` |
-| `FakeBridge` | Tests of the interface | Answers as the core does, or with what a test scripted. Records what was asked |
+| `WorkerBridge` | A browser | A worker that holds the core as WebAssembly. It is sent `{ id, request }` with the request as JSON text and answers `{ id, response }`. A worker whose WebAssembly did not start says `{ failed: true }` instead, at once and to every question |
+| `FakeBridge` | Tests of the interface | Answers as the core does, or with what a test scripted. Records what was asked. A test can say that the core cannot be reached |
 
 Both real ones hand the core the request as text and get text back. The core alone reads and writes
 the JSON, in `handbuck_core::bridge::handle_json`, so the desktop app and the browser version
 cannot differ in how a message is read.
+
+## When the core cannot be reached
+
+The promise of `request` is rejected with a `CoreUnreachable`, which carries a `reason`. Every
+request that is waiting at that moment is rejected, and in a browser every later one too, at once.
+The interface then says "The core of Handbuck did not answer." A `reason` is a code for a
+developer, not a message for a person.
+
+| `reason` | Bridge | When |
+|---|---|---|
+| `worker_failed` | `WorkerBridge` | The worker reports an error: its script cannot be loaded, or something in it failed |
+| `core_did_not_start` | `WorkerBridge` | The worker says the WebAssembly did not start: it cannot be loaded, or is not what the worker was built with |
+| `unreadable_answer` | `WorkerBridge`, `TauriBridge` | What came back is no answer: it cannot be read, is not JSON, or answers a request nobody made |
+| `shell_call_failed` | `TauriBridge` | Tauri's call to the shell failed |
+| `scripted` | `FakeBridge` | A test said so |
+
+This is not part of the contract below, which runs against a core that is there. It is tested for
+each bridge by itself (`ui/src/bridge/worker.test.ts` on a stand-in for the worker,
+`tauri.test.ts`, `fake.test.ts`), and for the built page with its WebAssembly refused and with its
+worker's script refused (`tests/built/core-cannot-be-reached.test.mjs`). The built desktop app is
+not tested for it: its core is linked into the program, and no test can take it away.
 
 ## Messages
 
