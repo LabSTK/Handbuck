@@ -24,7 +24,7 @@ empty app and the empty page reach nothing but themselves.
 | T10 | The app writes into a document something nobody asked for | Review compares versions and leaves no marks. "Last looked at" is kept in the app's data. An anchor is added only when a person asks for a link to that spot | Not built yet |
 | T11 | History is lost or damaged by a crash, or when two copies of a project meet | Every record of history is a file that is written once, named by the hash of its content, and never changed. Two copies merge by adding each other's files. A record is checked against its name when read | Not built yet |
 | T12 | The approved text contains a change nobody approved | The approved text is built only from approved operations. A property test mixes edits, outside edits, approvals and rejections and compares | Not built yet |
-| T13 | The browser version reaches a file outside the picked folder, or sends a file anywhere | The browser enforces the first. For the second there is no server and no code that opens a connection; a test watches the page's requests | **In part (0.1.0).** A test watches every request of the built page and of its worker, and finds none to anywhere but the place the page was loaded from (`tests/built/calls-nothing-but-itself.test.mjs`). No folder can be picked yet |
+| T13 | The browser version reaches a file outside the picked folder, or sends a file anywhere | The browser enforces the first. For the second there is no server and no code that opens a connection; a test watches the page's requests | **In part (0.1.0).** A test watches every request of the built page and of its worker, and finds none to anywhere but the place the page was loaded from (`tests/built/calls-nothing-but-itself.test.mjs`). That test loads the page as the harness does. Since 0.1.1 a second one starts it the way a person does, without the harness, and holds what the browser reports and what the server was asked for to the same exact list of six files: the page, its script, its style sheet, the worker's script, the core as WebAssembly, and the page's icon (`tests/built/starts-normally.test.mjs`). No folder can be picked yet |
 
 ## How the proof for T7 is put together
 
@@ -32,6 +32,10 @@ The system's web view on macOS does not list what a page loaded from the app's o
 app loaded nothing from elsewhere" is shown in three parts: the page lives at the app's own
 address; in a normal run its content security policy had nothing to refuse; and a second run shows
 that the policy does refuse an inline script and a connection to another origin.
+
+All three parts are of an app that the harness started: the app can report what its page loaded
+only through the harness. A start by a person is not observed. In such a start the page runs the
+same files without the part that reports.
 
 For the native side, two things are checked, and they are less than "it can open no connection":
 none of the network clients that layer rule 4 names is among the crates the app is linked from on

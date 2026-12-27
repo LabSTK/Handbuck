@@ -84,7 +84,10 @@ Nothing may be added to this list without saying why.
 3. The shell makes the window and its web view. The window is made by the native side, not by the
    page.
 4. The web view loads the page: one HTML file, one style sheet, one script. In the browser version
-   also the worker's script and the core as WebAssembly, which load while the shell is painted.
+   also the worker's script and the core as WebAssembly, which load while the shell is painted, and
+   the page's icon, which the browser fetches by itself once the page is there. A test holds a
+   start of the built page, without the harness, to exactly these six files
+   (`tests/built/starts-normally.test.mjs`).
 5. The interface mounts the shell and asks the core for its version.
 
 There is no document yet. Nothing is indexed, no history is read, no network is used, no update is
@@ -99,7 +102,9 @@ checked for.
    the owner accepts it, and this page then says why.
 3. Nothing new runs between launch and the first document, or the list above says why.
 4. Nothing new works on the thread that draws for longer than a frame.
-5. Anything heavy loads on first use, and a test shows it absent from the first load.
+5. Anything heavy loads on first use, and a test shows it absent from the first load. So far that
+   is the harness's own two files, which a normal start does not fetch
+   (`tests/built/starts-normally.test.mjs`).
 6. What it adds to the size of the app and of the page is stated.
 
 ## Recorded numbers

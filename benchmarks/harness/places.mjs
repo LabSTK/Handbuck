@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const webBuild = join(root, 'dist', 'web');
+/** The icon of the built page, as the page names it. The browser fetches it by itself. */
+export const PAGE_ICON = '/icon.png';
 
 /** The built desktop app on this system: the program to start, and what its size is measured on. */
 export function builtApp() {

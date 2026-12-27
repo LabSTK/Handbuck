@@ -22,7 +22,16 @@ import { conclude } from './harness/conclude.mjs';
 import { filesUnder } from './harness/files.mjs';
 import { summarise } from './harness/numbers.mjs';
 import { readOptions } from './harness/options.mjs';
-import { builtApp, machineName, requireBuilt, root, sizeOf, webBuild, workspaceVersion } from './harness/places.mjs';
+import {
+  builtApp,
+  machineName,
+  PAGE_ICON,
+  requireBuilt,
+  root,
+  sizeOf,
+  webBuild,
+  workspaceVersion,
+} from './harness/places.mjs';
 import { runProgram } from './harness/program.mjs';
 import { serve } from './harness/server.mjs';
 
@@ -97,12 +106,19 @@ async function measurePage() {
         ['slow', TWENTY_MEGABITS],
       ]) {
         const context = await browser.newContext();
-        const sentBefore = server.sent();
+        const askedBefore = server.asked().length;
         const first = await loadPage(context, server.url, { network });
         assertOnScreen(first, 'the page');
         visits[name].push(first.steps);
         if (name === 'local') {
-          downloads.push(server.sent() - sentBefore);
+          // What this visit downloaded until everything was on screen. The page's icon is left
+          // out: the browser fetches it by itself, at a moment of its own, before or after this.
+          const downloaded = server
+            .asked()
+            .slice(askedBefore)
+            .filter((one) => one.path !== PAGE_ICON)
+            .reduce((total, one) => total + (one.bytes ?? 0), 0);
+          downloads.push(downloaded);
           await first.page.close();
           const again = await loadPage(context, server.url);
           visits.repeat.push(again.steps);

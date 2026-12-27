@@ -40,7 +40,7 @@ since the browser started to load it.
 | `page.first-visit.*` | The same steps for the page in Chrome, with nothing cached, served from this machine |
 | `page.first-visit-20mbps.*` | The same on a connection of 20 Mbps with 20 ms of delay |
 | `page.repeat-visit.version` | The same with everything cached |
-| `page.download.bytes` | What a first visit downloads, compressed as a web server would |
+| `page.download.bytes` | What a first visit downloads until everything is on screen, compressed as a web server would. The page's icon is not in it: the browser fetches it by itself, at a moment of its own. It is in the two measures below |
 | `page.files.bytes`, `page.files.compressed.bytes` | Every file of the page, as it is and compressed |
 
 Each start is a warm start. A cold start needs a restart of the machine and is measured only when

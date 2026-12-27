@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -30,6 +31,24 @@ function contentSecurityPolicy(): Plugin {
 
 const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
+// The icon of the page in a browser: the app's own, as a file of the page. Without it a browser
+// asks the place the page came from for `/favicon.ico`, which is not there. The desktop app shows
+// no icon of a page, so its build holds none.
+function pageIcon(): Plugin {
+  return {
+    name: 'handbuck-page-icon',
+    transformIndexHtml: (html) =>
+      html.replace('<title>', '<link rel="icon" type="image/png" href="./icon.png" />\n    <title>'),
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'icon.png',
+        source: readFileSync(source('../app/src-tauri/icons/32x32.png')),
+      });
+    },
+  };
+}
+
 // `--mode app` builds the interface for the desktop app, `--mode web` the page for a browser.
 export default defineConfig(({ mode }) => {
   const target = mode === 'web' ? 'web' : 'app';
@@ -52,7 +71,7 @@ export default defineConfig(({ mode }) => {
       reportCompressedSize: true,
     },
     worker: { format: 'es' },
-    plugins: target === 'web' ? [contentSecurityPolicy()] : [],
+    plugins: target === 'web' ? [contentSecurityPolicy(), pageIcon()] : [],
     test: { include: ['src/**/*.test.ts'] },
   };
 });

@@ -48,20 +48,28 @@ export async function serve(folder, { refuse = () => false } = {}) {
 
   let sent = 0;
   const asked = [];
+  const waiting = [];
+  /** Keeps one thing the server was asked for, and tells whoever waits for it. */
+  const keep = (one) => {
+    asked.push(one);
+    for (const waits of waiting.filter(({ matches }) => matches(one.path))) {
+      waiting.splice(waiting.indexOf(waits), 1);
+      waits.resolve({ ...one });
+    }
+  };
   const server = createServer((request, response) => {
     const path = decodeURIComponent((request.url ?? '/').split('?')[0]);
     if (refuse(path)) {
-      asked.push({ path, answer: 'refused' });
+      keep({ path, answer: 'refused' });
       request.socket.destroy();
       return;
     }
     const file = find(request.url ?? '/');
     if (!file) {
-      asked.push({ path, answer: 'not found' });
+      keep({ path, answer: 'not found' });
       response.writeHead(404).end('not found');
       return;
     }
-    asked.push({ path, answer: 'sent' });
     const entry = load(file);
     const accepts = String(request.headers['accept-encoding'] ?? '');
     const headers = { 'Content-Type': entry.type, 'Cache-Control': 'public, max-age=3600', Vary: 'Accept-Encoding' };
@@ -75,6 +83,7 @@ export async function serve(folder, { refuse = () => false } = {}) {
     }
     headers['Content-Length'] = body.length;
     sent += body.length;
+    keep({ path, answer: 'sent', bytes: body.length });
     response.writeHead(200, headers).end(body);
   });
   const port = await new Promise((ready) => server.listen(0, '127.0.0.1', () => ready(server.address().port)));
@@ -82,8 +91,20 @@ export async function serve(folder, { refuse = () => false } = {}) {
     url: `http://127.0.0.1:${port}/`,
     /** The bytes of every file sent so far, as they went over the wire: compressed. */
     sent: () => sent,
-    /** Every path asked for so far, in order, with how it was answered: sent, not found, refused. */
+    /**
+     * Every path asked for so far, in order, with how it was answered: sent, not found, refused.
+     * What was sent has its bytes as they went over the wire.
+     */
     asked: () => asked.map((one) => ({ ...one })),
+    /**
+     * Resolves with the first thing the server was or will be asked for whose path matches. A test
+     * waits for this moment instead of for a time.
+     */
+    whenAsked: (matches) => {
+      const already = asked.find((one) => matches(one.path));
+      if (already) return Promise.resolve({ ...already });
+      return new Promise((resolve) => waiting.push({ matches, resolve }));
+    },
     close: () => new Promise((closed) => server.close(closed)),
   };
 }
