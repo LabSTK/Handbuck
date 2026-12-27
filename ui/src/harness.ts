@@ -27,29 +27,46 @@ declare global {
   }
 }
 
+/** Resolves once the policy has reported that it refused something under this directive. */
+function refusedUnder(directive: string, refusedByThePolicy: string[]): Promise<void> {
+  if (refusedByThePolicy.some((entry) => entry.startsWith(`${directive} `))) return Promise.resolve();
+  return new Promise((resolve) => {
+    document.addEventListener('securitypolicyviolation', function heard(event) {
+      if (event.effectiveDirective !== directive) return;
+      document.removeEventListener('securitypolicyviolation', heard);
+      resolve();
+    });
+  });
+}
+
 /**
- * Tries an inline script and a connection to another origin, and says what became of each.
- * The address is this machine's own discard port, so nothing leaves the machine even if the
- * policy were missing.
+ * Tries an inline script and a connection to another origin, and says whether the script ran.
+ * What became of both is in what the policy reports (`refusedByThePolicy`). The address is this
+ * machine's own discard port, so nothing leaves the machine even if the policy were missing; for
+ * the same reason the attempt fails with a policy and without one, and says nothing by itself.
  */
-async function tryWhatThePolicyRefuses(): Promise<Record<string, unknown>> {
+async function tryWhatThePolicyRefuses(refusedByThePolicy: string[]): Promise<Record<string, unknown>> {
   const script = document.createElement('script');
   script.textContent = 'window.__handbuckInlineScriptRan = true;';
   document.head.append(script);
   script.remove();
+  const inlineScriptRan = window.__handbuckInlineScriptRan === true;
 
-  let outsideConnection = 'made';
+  let connected = true;
   try {
     await fetch('http://127.0.0.1:9/handbuck-policy-probe', { mode: 'no-cors' });
   } catch {
-    outsideConnection = 'failed';
+    connected = false;
   }
-  // The policy's events are delivered after the attempts; one turn of the event loop is enough.
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  return {
-    inline_script_ran: window.__handbuckInlineScriptRan === true,
-    outside_connection: outsideConnection,
-  };
+  // The policy reports each refusal by an event of its own, which may come after the attempt
+  // has failed. The events themselves are waited for, not a time. A page whose policy let the
+  // inline script run has none to wait for and reports at once. One that refuses the script
+  // but not the connection never reports, which the harness says when its patience ends.
+  if (!inlineScriptRan) {
+    await refusedUnder('script-src-elem', refusedByThePolicy);
+    if (!connected) await refusedUnder('connect-src', refusedByThePolicy);
+  }
+  return { inline_script_ran: inlineScriptRan };
 }
 
 export async function reportWhenDone(
@@ -67,7 +84,7 @@ export async function reportWhenDone(
     info.contract = await runBridgeContract(bridge, { version: await version });
   }
   if (settings.task === 'policy') {
-    info.policy = await tryWhatThePolicyRefuses();
+    info.policy = await tryWhatThePolicyRefuses(refusedByThePolicy);
   }
   // What was on screen, so that a step reached with an empty window is noticed.
   info.version_shown = document.querySelector('[data-role="version"]')?.textContent ?? null;

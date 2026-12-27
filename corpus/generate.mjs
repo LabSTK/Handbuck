@@ -50,7 +50,7 @@ function sentence() {
     words.push(w);
   }
   const s = words.join(' ');
-  return s.charAt(0).toUpperCase() + s.slice(1) + '.';
+  return `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
 }
 const paragraph = () => Array.from({ length: int(2, 5) }, sentence).join(' ');
 const title = () => {
@@ -89,7 +89,7 @@ function table(lines) {
 }
 function code(lines) {
   const lang = pick(['rust', 'kotlin', 'ts', 'json', 'bash']);
-  lines.push('```' + lang);
+  lines.push(`\`\`\`${lang}`);
   const n = int(4, 12);
   for (let i = 0; i < n; i++) {
     const indent = '  '.repeat(int(0, 2));
@@ -126,46 +126,32 @@ function makeDoc(targetLines) {
     }
     if (rnd() < 0.3) lines.push('---', '');
   }
-  return lines.join('\n') + '\n';
+  return `${lines.join('\n')}\n`;
 }
 
 function makeProject() {
   const top = ['docs', 'specs', 'plans', 'notes', 'guides', 'src', 'tools', 'archive'];
-  const tree = [];
   const files = [];
-  const dirNode = (name) => ({ name, type: 'dir', children: [] });
-  const fileNode = (name) => ({ name, type: 'file' });
   for (const t of top) {
-    const d = dirNode(t);
     const subdirs = int(2, 5);
     for (let i = 0; i < subdirs; i++) {
-      const sd = dirNode(`${pick(WORDS)}-${i + 1}`);
+      const folder = `${pick(WORDS)}-${i + 1}`;
       const n = int(4, 10);
       for (let f = 0; f < n; f++) {
         const name = `${pick(WORDS)}-${pick(WORDS)}-${f + 1}.md`;
-        sd.children.push(fileNode(name));
-        files.push([posix.join(t, sd.name, name), `# ${title()}\n\n${paragraph()}\n`]);
+        files.push([posix.join(t, folder, name), `# ${title()}\n\n${paragraph()}\n`]);
       }
-      d.children.push(sd);
     }
     const n = int(2, 6);
     for (let f = 0; f < n; f++) {
       const name = `${pick(WORDS)}-${f + 1}.md`;
-      d.children.push(fileNode(name));
       files.push([posix.join(t, name), `# ${title()}\n\n${paragraph()}\n`]);
     }
-    tree.push(d);
   }
   for (const name of ['AGENTS.md', 'CHANGELOG.md', 'README.md', 'ROADMAP.md']) {
-    tree.push(fileNode(name));
     files.push([name, `# ${name.replace('.md', '')}\n\n${paragraph()}\n`]);
   }
-  const sort = (nodes) => {
-    nodes.sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'dir' ? -1 : 1));
-    for (const n of nodes) if (n.children) sort(n.children);
-  };
-  sort(tree);
-  return { tree, files };
+  return { files };
 }
 
 /**

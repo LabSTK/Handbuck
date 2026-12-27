@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
 // The policy of the page in a browser. The desktop app's is in `app/src-tauri/tauri.conf.json`,
-// because Tauri adds its own entries there. `tests/built/policy.test.mjs` holds both to the same
-// rules: no inline script, and no origin but the page's own.
+// because Tauri adds its own entries there. `tests/built/calls-nothing-but-itself.test.mjs` holds
+// both to the same rules: no inline script, and no origin but the page's own.
 const WEB_CONTENT_SECURITY_POLICY = [
   "default-src 'none'",
   // 'wasm-unsafe-eval' lets the page compile the core, which is WebAssembly. It allows no script.
