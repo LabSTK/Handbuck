@@ -79,7 +79,8 @@ So the 222 ms are a lower bound for "on screen", and the room under the budget i
 
 Nothing may be added to this list without saying why.
 
-1. The shell reads one environment variable, to learn whether the benchmark harness started it.
+1. In the debug build only: the shell reads one environment variable, to learn whether the
+   benchmark harness started it. The release build reads none.
 2. Tauri starts.
 3. The shell makes the window and its web view. The window is made by the native side, not by the
    page.
@@ -108,6 +109,10 @@ checked for.
 6. What it adds to the size of the app and of the page is stated.
 
 ## Recorded numbers
+
+Every number here is of the debug build, the only one that can report its steps. The release
+build is the same program and the same page without the code that reports, optimised alike
+(`README.md`, "The two builds").
 
 Numbers belong to a machine and are compared only with earlier numbers from the same machine. The
 full records are in `benchmarks/records/`. Times are medians in milliseconds, with the spread in

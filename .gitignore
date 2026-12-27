@@ -4,6 +4,8 @@
 node_modules/
 /ui/dist-app/
 /ui/dist-web/
+/ui/dist-app-release/
+/ui/dist-web-release/
 /ui/src/bridge/wasm/
 
 # The generated and the fetched corpus (corpus/README.md)

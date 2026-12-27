@@ -398,7 +398,14 @@ pub fn check() -> Outcome {
         .chain(files_under(&path(["app", "src-tauri", "src"]), &[]))
         .chain(files_under(
             &path(["ui"]),
-            &["node_modules", "dist-app", "dist-web", "wasm"],
+            &[
+                "node_modules",
+                "dist-app",
+                "dist-web",
+                "dist-app-release",
+                "dist-web-release",
+                "wasm",
+            ],
         ))
     {
         if let Ok(text) = std::fs::read_to_string(&on_disk) {

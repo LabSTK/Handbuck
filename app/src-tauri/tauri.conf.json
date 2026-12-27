@@ -19,8 +19,7 @@
         "base-uri": "'none'",
         "form-action": "'none'",
         "frame-ancestors": "'none'"
-      },
-      "capabilities": ["main"]
+      }
     }
   },
   "bundle": {

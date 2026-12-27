@@ -57,10 +57,22 @@ cargo xtask build
 |---|---|
 | `cargo xtask check` | The fast checks, to run after every change |
 | `cargo xtask slow-check` | Everything in `check`, then it builds the app and the page, drives both and measures them. **It opens windows on the screen** |
-| `cargo xtask build` | Builds the desktop app and the browser version into `dist/` |
-| `cargo xtask benchmark` | Measures what is in `dist/`. It opens windows too |
+| `cargo xtask build` | Builds the debug build of the desktop app and of the browser version into `dist/debug/` |
+| `cargo xtask build --release` | Builds the release build into `dist/release/`, and checks it |
+| `cargo xtask benchmark` | Measures what is in `dist/debug/`. It opens windows too |
 
 So far the desktop app is built on macOS only.
+
+### The two builds
+
+| Build | What it holds | Where | Built by |
+|---|---|---|---|
+| Debug | The app and the page with the code that reports to the benchmark harness and to the tests that drive them | `dist/debug/` | `cargo xtask build`, `slow-check` |
+| Release | The app and the page without any of that code | `dist/release/` | `cargo xtask build --release`, and nothing else |
+
+Both are optimised alike and differ only in that code, so a number measured on the debug build
+holds for the release build. The release build cannot report, so it is checked by what it does not
+hold and by a start of its page; the `Bridge` contract and the benchmarks run on the debug build.
 
 ## Licence
 

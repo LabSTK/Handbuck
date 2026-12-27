@@ -1,5 +1,6 @@
 // The page's side of the benchmark harness and of the tests that drive the built app and page.
-// This file is loaded only when the harness started the page (`main.ts`); a normal start never
+// It is part of the debug build only; the release build holds none of it. In the debug build
+// this file is loaded only when the harness started the page (`main.ts`); a normal start never
 // fetches it. The protocol is in `benchmarks/README.md`.
 
 import type { Bridge } from './bridge/bridge';
@@ -13,6 +14,12 @@ export interface HarnessSettings {
 }
 
 declare global {
+  /**
+   * Whether this is the debug build, which holds the measuring code. Written into the interface
+   * when it is built (`vite.config.ts`); `false` in the release build.
+   */
+  const __HANDBUCK_MEASURED__: boolean;
+
   interface Window {
     __handbuckHarness?: HarnessSettings;
     __handbuckReport?: { steps: Record<string, number>; info: unknown };

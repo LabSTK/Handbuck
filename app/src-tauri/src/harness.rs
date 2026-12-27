@@ -1,9 +1,13 @@
 //! How the app reports to the benchmark harness and to the tests that drive the built app.
 //!
-//! Everything here is off unless the program is started with `HANDBUCK_HARNESS_OUT` set, which
-//! only the harness does (`benchmarks/README.md`). Started normally, the app reads that one
-//! variable, finds it unset, and nothing in this file runs again: the page is told nothing and
-//! a report from it is dropped.
+//! This file is part of the debug build only: it is compiled with the feature `harness`, which
+//! `cargo xtask build` switches on and `cargo xtask build --release` does not. The release build
+//! reads no variable of the harness and has no command for its report.
+//!
+//! In the debug build everything here is off unless the program is started with
+//! `HANDBUCK_HARNESS_OUT` set, which only the harness does (`benchmarks/README.md`). Started
+//! normally, the app reads that one variable, finds it unset, and nothing in this file runs
+//! again: the page is told nothing and a report from it is dropped.
 
 use std::collections::BTreeMap;
 use std::io::Write as _;

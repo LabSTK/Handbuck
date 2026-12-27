@@ -4,11 +4,15 @@ import { mountShell } from './shell/mount';
 
 const scriptStarted = clock();
 
-// Only when the harness started the page: note from the first moment what the content security
-// policy refuses, so that a test can show the page tried nothing it may not do.
-const harness = window.__handbuckHarness;
+// The measuring code is part of the debug build only: in the release build `__HANDBUCK_MEASURED__`
+// is `false` when the interface is built, and everything behind it is left out (`vite.config.ts`).
+//
+// In the debug build, only when the harness started the page: note from the first moment what
+// the content security policy refuses, so that a test can show the page tried nothing it may
+// not do.
+const harness = __HANDBUCK_MEASURED__ ? window.__handbuckHarness : undefined;
 const refusedByThePolicy: string[] = [];
-if (harness) {
+if (__HANDBUCK_MEASURED__ && harness) {
   document.addEventListener('securitypolicyviolation', (event) => {
     refusedByThePolicy.push(`${event.effectiveDirective} ${event.blockedURI}`);
   });
@@ -32,8 +36,9 @@ const version = bridge.request({ type: 'about' }).then((response) => {
 });
 version.catch(() => shell.showCoreDidNotAnswer());
 
-// Only when the harness started the page: report the steps it measures.
-if (harness) {
+// Only in the debug build, and only when the harness started the page: report the steps it
+// measures.
+if (__HANDBUCK_MEASURED__ && harness) {
   const steps = (async () => ({
     script: scriptStarted,
     shell: await shellPainted,

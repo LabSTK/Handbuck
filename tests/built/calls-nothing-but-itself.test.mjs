@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { launchChrome, loadPage } from '../../benchmarks/harness/chrome.mjs';
-import { builtApp, requireBuilt, root, webBuild } from '../../benchmarks/harness/places.mjs';
+import { appInterface, builtApp, requireBuilt, root, webBuild } from '../../benchmarks/harness/places.mjs';
 import { runProgram } from '../../benchmarks/harness/program.mjs';
 import { serve } from '../../benchmarks/harness/server.mjs';
 
@@ -118,7 +118,7 @@ test('the two policies allow no inline script and no origin but their own', () =
 
 // Protects T6: no file of either build carries a script inside the HTML.
 test('the built HTML holds no inline script', () => {
-  for (const folder of [webBuild, join(root, 'ui', 'dist-app')]) {
+  for (const folder of [webBuild, appInterface]) {
     for (const name of readdirSync(requireBuilt(folder)).filter((file) => file.endsWith('.html'))) {
       const html = readFileSync(join(folder, name), 'utf8');
       for (const [tag] of html.matchAll(/<script\b[^>]*>/g)) {

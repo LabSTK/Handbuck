@@ -49,11 +49,17 @@ function pageIcon(): Plugin {
   };
 }
 
-// `--mode app` builds the interface for the desktop app, `--mode web` the page for a browser.
+// `--mode app` builds the interface for the desktop app, `--mode web` the page for a browser. Both
+// are the debug build, with the code that reports to the benchmark harness and to the tests that
+// drive the built app and page. `--mode app-release` and `--mode web-release` build the release
+// build, into folders of their own: `__HANDBUCK_MEASURED__` is `false` there when the interface is
+// built, so everything behind it is left out, and with it the harness's two files.
 export default defineConfig(({ mode }) => {
-  const target = mode === 'web' ? 'web' : 'app';
+  const target = mode.startsWith('web') ? 'web' : 'app';
+  const release = mode.endsWith('-release');
   return {
     base: './',
+    define: { __HANDBUCK_MEASURED__: JSON.stringify(!release) },
     resolve: {
       alias: {
         '#platform': source(`./src/bridge/platform.${target}.ts`),
@@ -62,7 +68,7 @@ export default defineConfig(({ mode }) => {
     // The interface is written with Preact (docs/adr/0001-the-interface-is-written-with-preact.md).
     oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
     build: {
-      outDir: `dist-${target}`,
+      outDir: `dist-${target}${release ? '-release' : ''}`,
       emptyOutDir: true,
       target: 'es2023',
       // No inline script and no data: address, so the content security policy can forbid both.

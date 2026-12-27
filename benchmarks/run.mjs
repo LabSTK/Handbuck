@@ -1,4 +1,5 @@
-// Measures what `cargo xtask build` left in `dist/`: the desktop app and the browser version.
+// Measures what `cargo xtask build` left in `dist/debug/`: the desktop app and the browser
+// version, in the debug build, which alone can report its steps.
 //
 //   cargo xtask benchmark                      measure, and compare with the budgets and with the
 //                                              lowest number recorded for each step on this machine

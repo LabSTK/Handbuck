@@ -4,6 +4,10 @@ The harness that starts the built desktop app and loads the built page, the budg
 numbers recorded for each machine. `docs/speed.md` holds the budgets with their status and the last
 numbers.
 
+**What is measured is the debug build** (`dist/debug/`): only it holds the code that reports. The
+release build (`cargo xtask build --release`, `dist/release/`) is the same program and the same
+page without that code, optimised alike, so the numbers hold for it; it cannot be measured itself.
+
 ```bash
 cargo xtask build
 ```
@@ -114,8 +118,9 @@ Numbers are compared only with earlier numbers from the same machine.
 
 ## How the app reports
 
-The harness starts the app with these variables set. Started without them, the app reports nothing,
-and the page is not told it is being measured.
+The harness starts the debug build of the app with these variables set. Started without them, it
+reports nothing, and the page is not told it is being measured. The release build reads none of
+them.
 
 | Variable | Meaning |
 |---|---|

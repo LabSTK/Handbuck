@@ -1,0 +1,7 @@
+{
+  "$schema": "../../gen/schemas/desktop-schema.json",
+  "identifier": "harness",
+  "description": "Debug build only: the page in the main window may hand its report to the benchmark harness. `build.rs` leaves this folder out of the release build.",
+  "windows": ["main"],
+  "permissions": ["allow-harness-report"]
+}

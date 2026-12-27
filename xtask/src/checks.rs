@@ -4,7 +4,7 @@
 //! long or opens windows: it builds the app and the page, drives both, and measures them.
 //! A test is slow by a marker, not by its name: in Rust `#[ignore = "slow"]`.
 
-use crate::building::{benchmark, build_steps, core_as_webassembly, interface};
+use crate::building::{Build, benchmark, build_steps, core_as_webassembly, interface};
 use crate::tools::{Outcome, Steps, cargo, node, npm_tool, path, run};
 use crate::{layers, licences, types};
 
@@ -37,7 +37,8 @@ pub fn slow_check() -> Outcome {
     println!("slow-check opens windows on the screen: the app, and Chrome.");
     let mut steps = Steps::default();
     check_steps(&mut steps, Speed::Slow)?;
-    build_steps(&mut steps)?;
+    // The debug build: only it can report to the tests and to the benchmarks.
+    build_steps(&mut steps, Build::Debug)?;
     steps.step("the built app and the built page, driven", || {
         let tests = crate::tools::files_under(&path(["tests", "built"]), &[]);
         let mut command = node();
@@ -109,21 +110,29 @@ fn check_steps(steps: &mut Steps, speed: Speed) -> Outcome {
     if !path(["ui", "dist-app", "index.html"]).exists() {
         steps.step(
             "the interface for the desktop app, which the shell embeds",
-            || interface("app"),
+            || interface("app", Build::Debug).map(|_| ()),
         )?;
     }
-    steps.step("Rust lints", || {
-        run(
-            "cargo clippy",
-            cargo().args([
-                "clippy",
-                "--workspace",
-                "--all-targets",
-                "--locked",
-                "--",
-                "--deny",
-                "warnings",
-            ]),
+    // The shell is two programs: with its measuring code (the debug build) and without (the
+    // release build, which nothing else builds). Both are held to the lints, so that neither
+    // stops compiling unnoticed.
+    steps.step("Rust lints, with the shell of both builds", || {
+        let lints = |what: &str, which: &[&str]| {
+            run(
+                what,
+                cargo().arg("clippy").args(which).args([
+                    "--all-targets",
+                    "--locked",
+                    "--",
+                    "--deny",
+                    "warnings",
+                ]),
+            )
+        };
+        lints("cargo clippy", &["--workspace", "--all-features"])?;
+        lints(
+            "cargo clippy, the shell of the release build",
+            &["--package", "handbuck-app"],
         )
     })?;
     steps.step("Rust tests, with conformance on the native core", || {

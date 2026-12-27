@@ -11,6 +11,12 @@ publish.workspace = true
 name = "handbuck-app"
 path = "src/main.rs"
 
+[features]
+# The code that reports to the benchmark harness and to the tests that drive the built app. It is
+# part of the debug build (`cargo xtask build`), which switches this on. The release build
+# (`cargo xtask build --release`) is built without it and holds none of that code.
+harness = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

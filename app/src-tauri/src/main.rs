@@ -4,7 +4,27 @@
 //! hosts the system's web view and passes messages between the interface and the core.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// The measuring code is part of the debug build only (the feature `harness`). The release build
+// has this stand-in in its place, which reads nothing, holds nothing and does nothing.
+#[cfg(feature = "harness")]
 mod harness;
+#[cfg(not(feature = "harness"))]
+mod harness {
+    #[derive(Clone)]
+    pub struct Harness;
+
+    impl Harness {
+        pub fn from_environment() -> Self {
+            Self
+        }
+
+        pub fn mark(&self, _name: &'static str) {}
+
+        pub fn initialization_script(&self) -> Option<String> {
+            None
+        }
+    }
+}
 
 use harness::Harness;
 
@@ -21,8 +41,19 @@ fn main() {
     harness.mark("main");
 
     let for_setup = harness.clone();
-    let result = tauri::Builder::default()
-        .manage(harness)
+    // Only the debug build has a command for the harness's report, and keeps what it needs.
+    #[cfg(feature = "harness")]
+    let builder =
+        tauri::Builder::default()
+            .manage(harness)
+            .invoke_handler(tauri::generate_handler![
+                bridge_request,
+                harness::harness_report
+            ]);
+    #[cfg(not(feature = "harness"))]
+    let builder =
+        tauri::Builder::default().invoke_handler(tauri::generate_handler![bridge_request]);
+    let result = builder
         .setup(move |app| {
             for_setup.mark("setup");
             // The window is made here, by the native side, before any of the page's code can
@@ -41,10 +72,6 @@ fn main() {
             for_setup.mark("window");
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            bridge_request,
-            harness::harness_report
-        ])
         .run(tauri::generate_context!());
 
     if let Err(error) = result {
