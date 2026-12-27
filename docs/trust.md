@@ -42,6 +42,16 @@ none of the network clients that layer rule 4 names is among the crates the app 
 the system it is built on, and the shell's own source names no network interface of the standard
 library. A crate outside that list that opens a connection by itself would pass both.
 
+## What a build says about the machine it was built on
+
+No folder of it. The compiler writes the place of an error message into a program, and for a
+dependency that place starts with the builder's home folder, which holds the name of the account.
+Both builds that ship, the desktop app and the core as WebAssembly, are therefore compiled with
+stand-ins for the home folder, cargo's folder and the repository's folder (`/home`, `/cargo`,
+`/handbuck`; `xtask/src/building.rs`). A test reads every file of the built app and of the built
+page and fails on either folder (`tests/built/names-no-folder-of-the-builder.test.mjs`, since
+0.1.1; the builds of 0.1.0 carried the home folder).
+
 ## What is not protected
 
 - **Other tools on the machine see unapproved text.** With approvals on, an outside edit stays in

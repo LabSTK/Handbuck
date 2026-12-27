@@ -2,9 +2,9 @@
 //!
 //! Building opens no window. Measuring does (`cargo xtask benchmark`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use crate::tools::{Outcome, Steps, cargo, copy_folder, node, npm_tool, output, path, run};
+use crate::tools::{Outcome, Steps, cargo, copy_folder, node, npm_tool, output, path, root, run};
 
 pub const WASM_TARGET: &str = "wasm32-unknown-unknown";
 
@@ -53,22 +53,70 @@ fn compare_wasm_bindgen(printed: &str, wanted: &str) -> Outcome {
     }
 }
 
+/// The compiler's flags for a build that ships: those already set, and after them one for each
+/// folder of the builder that must not be written into a program. The places of error messages
+/// in dependencies would otherwise carry the home folder, and with it the name of the account.
+fn replace_folders(
+    already: &[String],
+    home: Option<&Path>,
+    cargo_home: &Path,
+    repository: &Path,
+) -> Vec<String> {
+    let replace =
+        |folder: &Path, with: &str| format!("--remap-path-prefix={}={with}", folder.display());
+    let mut flags = already.to_vec();
+    // Of several folders that match a path the compiler takes the last, so the widest is first.
+    flags.extend(home.map(|home| replace(home, "/home")));
+    flags.push(replace(cargo_home, "/cargo"));
+    flags.push(replace(repository, "/handbuck"));
+    flags
+}
+
+/// The separator of `CARGO_ENCODED_RUSTFLAGS`, which lets a flag hold a space, as a folder may.
+const BETWEEN_FLAGS: char = '\u{1f}';
+
+/// Sets the compiler's flags for a build that ships (`replace_folders`), on the command that
+/// starts cargo, directly or through Tauri.
+fn for_a_build_that_ships(command: &mut std::process::Command) -> &mut std::process::Command {
+    let already: Vec<String> = match std::env::var("CARGO_ENCODED_RUSTFLAGS") {
+        Ok(encoded) => encoded.split(BETWEEN_FLAGS).map(str::to_string).collect(),
+        Err(_) => std::env::var("RUSTFLAGS")
+            .map(|flags| flags.split_whitespace().map(str::to_string).collect())
+            .unwrap_or_default(),
+    };
+    let home = std::env::home_dir();
+    let cargo_home = std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| home.as_ref().map(|home| home.join(".cargo")))
+        .unwrap_or_else(|| PathBuf::from(".cargo"));
+    let flags: Vec<String> = replace_folders(&already, home.as_deref(), &cargo_home, &root())
+        .into_iter()
+        .filter(|flag| !flag.is_empty())
+        .collect();
+    command.env(
+        "CARGO_ENCODED_RUSTFLAGS",
+        flags.join(&BETWEEN_FLAGS.to_string()),
+    )
+}
+
 /// Builds the core as WebAssembly and writes the files the interface imports. `profile` is
 /// `dev` for the type check of `cargo xtask check` and `wasm-release` for a build that ships.
 pub fn core_as_webassembly(profile: &str) -> Outcome {
     wasm_bindgen_matches_the_lock_file()?;
-    run(
-        "the core as WebAssembly",
-        cargo().args([
-            "build",
-            "--package",
-            "handbuck-wasm",
-            "--target",
-            WASM_TARGET,
-            "--profile",
-            profile,
-        ]),
-    )?;
+    let mut build = cargo();
+    build.args([
+        "build",
+        "--package",
+        "handbuck-wasm",
+        "--target",
+        WASM_TARGET,
+        "--profile",
+        profile,
+    ]);
+    if profile != "dev" {
+        for_a_build_that_ships(&mut build);
+    }
+    run("the core as WebAssembly", &mut build)?;
     let folder = if profile == "dev" { "debug" } else { profile };
     let built = path(["target", WASM_TARGET, folder, "handbuck_wasm.wasm"]);
     run(
@@ -133,9 +181,11 @@ pub fn build_steps(steps: &mut Steps) -> Outcome {
         let (from, to) = built_app().ok_or("the desktop app is built on macOS only until P07")?;
         run(
             "tauri build",
-            npm_tool("tauri")
-                .current_dir(path(["app", "src-tauri"]))
-                .args(["build", "--bundles", "app"]),
+            for_a_build_that_ships(
+                npm_tool("tauri")
+                    .current_dir(path(["app", "src-tauri"]))
+                    .args(["build", "--bundles", "app"]),
+            ),
         )?;
         copy_folder(&from, &to)?;
         // The program inside the bundle must stay runnable: copying keeps the mode on macOS.
@@ -156,6 +206,43 @@ pub fn benchmark(options: &[&str]) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Protects the rule about private data (finding 5 of the review of 0.1.0): the compiler is
+    /// told to write stand-ins for the builder's folders into a program. The widest folder comes
+    /// first, because of several that match the compiler takes the last.
+    #[test]
+    fn the_folders_of_the_builder_are_replaced_in_a_build() {
+        let home = Path::new("/Users/someone");
+        let flags = replace_folders(
+            &[],
+            Some(home),
+            &home.join(".cargo"),
+            &home.join("Code").join("Handbuck"),
+        );
+        assert_eq!(
+            flags,
+            [
+                "--remap-path-prefix=/Users/someone=/home",
+                "--remap-path-prefix=/Users/someone/.cargo=/cargo",
+                "--remap-path-prefix=/Users/someone/Code/Handbuck=/handbuck",
+            ]
+        );
+        // Flags that were set already are kept, and a machine without a home folder is no error.
+        let flags = replace_folders(
+            &["-Ctarget-cpu=native".to_string()],
+            None,
+            Path::new("/opt/cargo"),
+            Path::new("/work/handbuck"),
+        );
+        assert_eq!(
+            flags,
+            [
+                "-Ctarget-cpu=native",
+                "--remap-path-prefix=/opt/cargo=/cargo",
+                "--remap-path-prefix=/work/handbuck=/handbuck",
+            ]
+        );
+    }
 
     /// Protects the build from the pitfall named in P00: the tool that prepares the WebAssembly
     /// must match the version in `Cargo.lock` exactly.
