@@ -18,7 +18,7 @@ is stated here with its number and the reason, and the owner decides whether it 
 
 | Step | Budget | Status |
 |---|---|---|
-| Window on screen | 250 ms | Within: 222 ms (0.1.0). The budget was 150 ms until the owner moved it on 2026-12-24. See "Where the start goes" |
+| Window on screen | 250 ms | Within: 222 ms (0.1.0), **measured at the moment the shell has made the window with its web view**, which is 28 ms under the budget. When the system has drawn the window's first picture is not measured; see "What the window number is". The budget was 150 ms until the owner moved it on 2026-12-24 |
 | Shell painted: tabs, an empty tree | 450 ms | Within: 402 ms (0.1.0). The budget was 300 ms until the owner moved it on 2026-12-24 |
 | The last-open document visible and scrollable | 600 ms | Not built yet |
 | Fully interactive: typing, switching files | 1,000 ms | Not built yet. The empty app has everything on screen at 436 ms |
@@ -63,6 +63,17 @@ empty app missed both, and an earlier trial app had the same shape. Removing the
 was tried and changed nothing. The owner moved the two budgets to 250 and 450 ms on 2026-12-24.
 What Handbuck can decide is everything after 353 ms, and the later budgets (600 ms to the document,
 1,000 ms to fully interactive) are unchanged.
+
+## What the window number is
+
+The budget is named "window on screen". The number set against it, `app.window`, is taken in the
+shell when the call that makes the window and its web view returns. That is the last moment the
+shell itself can name. The system draws the window's first picture after it, and that moment is
+not measured: the three systems report nothing alike for it, and measuring it on each would take
+code of its own on each. The first picture with anything in it is the next step, "shell painted",
+which is measured in the page.
+
+So the 222 ms are a lower bound for "on screen", and the room under the budget is at most 28 ms.
 
 ## What runs between launch and the first document
 

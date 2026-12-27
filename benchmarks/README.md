@@ -32,7 +32,7 @@ since the browser started to load it.
 |---|---|
 | `app.main` | The first line of the program's own code |
 | `app.setup` | Tauri has started and hands over to the shell |
-| `app.window` | The window, with its web view, is made |
+| `app.window` | The window, with its web view, is made: the call that makes it has returned. It is the number set against the budget "window on screen"; when the first picture is drawn is not measured (`docs/speed.md`) |
 | `app.script` | The first line of the page's own code |
 | `app.shell` | The shell is painted: the empty tree and the tab bar |
 | `app.version` | The version, asked of the core through the `Bridge`, is painted |
