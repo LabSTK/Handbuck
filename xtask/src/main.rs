@@ -14,6 +14,7 @@
 
 mod building;
 mod checks;
+mod dependencies;
 mod layers;
 mod licences;
 mod tools;

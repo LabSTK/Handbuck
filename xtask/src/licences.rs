@@ -1,13 +1,14 @@
 //! Licences: a check that fails on a licence that is not on the allowed list, for crates and
 //! for npm packages, and the `NOTICE` file, which lists what the app and the page contain.
 //!
-//! Both read the two lock files through `cargo metadata` and `package-lock.json`. Nothing is
+//! Both read the two lock files: through `cargo metadata` for every crate of the workspace,
+//! through `cargo tree` for what one build contains, and `package-lock.json`. Nothing is
 //! fetched.
-
-use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+use crate::building::WASM_TARGET;
+use crate::dependencies;
 use crate::tools::{Outcome, cargo, output, path};
 
 /// The licences a dependency may have. Adding one is a decision for the owner
@@ -138,72 +139,35 @@ fn read_lock_files() -> Result<Locked, String> {
     )?)
     .map_err(|error| format!("cargo metadata: {error}"))?;
 
-    let mut by_id: BTreeMap<String, (Package, bool)> = BTreeMap::new();
-    for package in list(&metadata, "packages") {
-        let is_macro = list(package, "targets").iter().any(|target| {
-            list(target, "kind")
-                .iter()
-                .any(|kind| kind.as_str() == Some("proc-macro"))
-        });
-        let licence = package
-            .get("license")
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        by_id.insert(
-            text(package, "id"),
-            (
-                Package {
-                    name: text(package, "name"),
-                    version: text(package, "version"),
-                    licence,
-                },
-                is_macro,
-            ),
-        );
-    }
+    let mut crates: Vec<Package> = list(&metadata, "packages")
+        .iter()
+        .map(|package| Package {
+            name: text(package, "name"),
+            version: text(package, "version"),
+            licence: package
+                .get("license")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        })
+        .collect();
+    crates.sort();
 
-    // What a program is linked from: its dependencies that are neither for building nor for
-    // tests, followed through, without the macros that only run while compiling.
-    let nodes = metadata
-        .get("resolve")
-        .map(|resolve| list(resolve, "nodes"))
-        .unwrap_or_default();
-    let linked_into = |name: &str| -> Vec<Package> {
-        let mut seen: BTreeSet<String> = BTreeSet::new();
-        let mut waiting: Vec<String> = by_id
-            .iter()
-            .filter(|(_, (package, _))| package.name == name)
-            .map(|(id, _)| id.clone())
-            .collect();
-        while let Some(id) = waiting.pop() {
-            if !seen.insert(id.clone()) {
-                continue;
-            }
-            let Some(node) = nodes
-                .iter()
-                .find(|node| node.get("id").and_then(Value::as_str) == Some(&id))
-            else {
-                continue;
-            };
-            for dependency in list(node, "deps") {
-                let normal = list(dependency, "dep_kinds")
-                    .iter()
-                    .any(|kind| kind.get("kind").is_some_and(Value::is_null));
-                let id = text(dependency, "pkg");
-                let is_macro = by_id.get(&id).is_some_and(|(_, is_macro)| *is_macro);
-                if normal && !is_macro {
-                    waiting.push(id);
-                }
-            }
-        }
-        let mut linked: Vec<Package> = seen
-            .iter()
-            .filter_map(|id| by_id.get(id))
-            .map(|(package, _)| package.clone())
-            .filter(|package| !OUR_OWN.contains(&package.name.as_str()))
+    // What a build contains is asked of `cargo tree` for that package alone, for every system
+    // the app is built for and for the one target of the page's core. `cargo metadata` above
+    // resolves the workspace as one, and would name in both what only the xtask uses.
+    let linked_into = |package: &str, target: &str| -> Result<Vec<Package>, String> {
+        let mut linked: Vec<Package> = dependencies::linked_into(package, Some(target))?
+            .into_iter()
+            .filter(|one| !OUR_OWN.contains(&one.name.as_str()))
+            .map(|one| Package {
+                name: one.name,
+                version: one.version,
+                licence: one.licence,
+            })
             .collect();
         linked.sort();
-        linked
+        linked.dedup();
+        Ok(linked)
     };
 
     let lock_file = path(["package-lock.json"]);
@@ -243,12 +207,10 @@ fn read_lock_files() -> Result<Locked, String> {
     packages.sort();
     packages_in_the_interface.sort();
 
-    let mut crates: Vec<Package> = by_id.values().map(|(package, _)| package.clone()).collect();
-    crates.sort();
     Ok(Locked {
         crates,
-        crates_in_the_app: linked_into("handbuck-app"),
-        crates_in_the_page: linked_into("handbuck-wasm"),
+        crates_in_the_app: linked_into("handbuck-app", "all")?,
+        crates_in_the_page: linked_into("handbuck-wasm", WASM_TARGET)?,
         packages,
         packages_in_the_interface,
     })
@@ -368,6 +330,43 @@ mod tests {
         ] {
             assert!(!allowed(bad), "{bad} must not be allowed");
         }
+    }
+
+    /// Protects the rule about dependencies (finding 6 of the review of 0.1.0): `NOTICE` lists
+    /// what a build contains. `ts-rs` only generates the message types, so the lists made from
+    /// the real lock file name it neither in the app nor in the page.
+    #[test]
+    fn the_lists_of_the_real_lock_file_do_not_name_the_type_generator() {
+        let locked = read_lock_files().expect("the lock files can be read");
+        let names = |packages: &[Package]| -> Vec<String> {
+            packages
+                .iter()
+                .map(|package| package.name.clone())
+                .collect()
+        };
+        let in_the_app = names(&locked.crates_in_the_app);
+        let in_the_page = names(&locked.crates_in_the_page);
+        // The lists are real: each names what its build cannot be without.
+        assert!(in_the_app.contains(&"tauri".to_string()), "{in_the_app:?}");
+        assert!(
+            in_the_page.contains(&"wasm-bindgen".to_string()),
+            "{in_the_page:?}"
+        );
+        assert!(
+            !in_the_app.contains(&"ts-rs".to_string()),
+            "the app: {in_the_app:?}"
+        );
+        assert!(
+            !in_the_page.contains(&"ts-rs".to_string()),
+            "the page: {in_the_page:?}"
+        );
+        // A macro runs while compiling and is in no build.
+        assert!(
+            !in_the_page.contains(&"serde_derive".to_string()),
+            "{in_the_page:?}"
+        );
+        // Every crate of the workspace is still held to the allowed list, `ts-rs` included.
+        assert!(names(&locked.crates).contains(&"ts-rs".to_string()));
     }
 
     /// Protects the licence check: a crate or package with a licence that is not on the list, or

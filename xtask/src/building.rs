@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use crate::tools::{Outcome, Steps, cargo, copy_folder, node, npm_tool, output, path, run};
 
-const WASM_TARGET: &str = "wasm32-unknown-unknown";
+pub const WASM_TARGET: &str = "wasm32-unknown-unknown";
 
 /// The version of a crate in `Cargo.lock`.
 fn locked_version(lock: &str, name: &str) -> Option<String> {

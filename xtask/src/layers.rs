@@ -7,6 +7,8 @@
 //!    and it is given HTML made by the core's renderer.
 //! 4. The desktop app links none of the network clients named below, on the system it is built
 //!    on, and the shell's own source names no network interface of the standard library.
+//! 5. Neither the app, on any system, nor the page's core is linked from `ts-rs`, which only
+//!    generates the message types.
 //!
 //! The rules read the source as text. That is blunt on purpose: a rule that a comment can trip
 //! is cheaper than a rule that a clever import can pass.
@@ -27,6 +29,8 @@
 //! from the core or from the shell, passes rules 1 and 4 unless rule 4 names it. The
 //! dependencies are few and are read when one is added (`AGENTS.md`, "Dependencies").
 
+use crate::building::WASM_TARGET;
+use crate::dependencies;
 use crate::tools::{Outcome, cargo, files_under, output, path};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +49,8 @@ const ONLY_THE_CORES_HTML: &str = "only ui/src/rendered/core-html.ts puts HTML o
 
 const APP_HAS_NO_NETWORK_CLIENT: &str = "the desktop app links no network client";
 const SHELL_NAMES_NO_NETWORK: &str = "the shell's own source names no network interface";
+const NO_BUILD_HOLDS_THE_TYPE_GENERATOR: &str =
+    "ts-rs only generates the message types and is in no build of the app or the page";
 const NETWORK_CLIENTS: [&str; 14] = [
     "reqwest",
     "hyper",
@@ -369,6 +375,21 @@ pub fn check_app_dependencies(names: &[String]) -> Vec<Violation> {
         .collect()
 }
 
+/// The violations in a list of crates that a build which ships is linked from: the app on any
+/// system, or the page's core.
+pub fn check_shipped_dependencies(manifest: &str, names: &[String]) -> Vec<Violation> {
+    names
+        .iter()
+        .filter(|name| name.as_str() == "ts-rs")
+        .map(|_| Violation {
+            file: manifest.to_string(),
+            line: 1,
+            rule: NO_BUILD_HOLDS_THE_TYPE_GENERATOR,
+            found: "ts-rs",
+        })
+        .collect()
+}
+
 /// Part of `cargo xtask check`.
 pub fn check() -> Outcome {
     let mut violations = Vec::new();
@@ -388,10 +409,15 @@ pub fn check() -> Outcome {
         "handbuck-core",
         "normal,build",
     )?));
-    violations.extend(check_app_dependencies(&dependencies(
-        "handbuck-app",
-        "normal",
-    )?));
+    violations.extend(check_app_dependencies(&linked_into("handbuck-app", None)?));
+    violations.extend(check_shipped_dependencies(
+        "app/src-tauri/Cargo.toml",
+        &linked_into("handbuck-app", Some("all"))?,
+    ));
+    violations.extend(check_shipped_dependencies(
+        "crates/handbuck-wasm/Cargo.toml",
+        &linked_into("handbuck-wasm", Some(WASM_TARGET))?,
+    ));
     if violations.is_empty() {
         return Ok(());
     }
@@ -405,6 +431,15 @@ pub fn check() -> Outcome {
         })
         .collect();
     Err(lines.join("\n"))
+}
+
+/// The names of the crates a package is linked from, without the macros: on this system, on
+/// every system (`all`), or for one target.
+fn linked_into(package: &str, target: Option<&str>) -> Result<Vec<String>, String> {
+    Ok(dependencies::linked_into(package, target)?
+        .into_iter()
+        .map(|one| one.name)
+        .collect())
 }
 
 /// The names of every crate a package depends on, on this system, as Cargo resolved them.
@@ -521,6 +556,32 @@ mod tests {
             ),
             Vec::<&str>::new()
         );
+    }
+
+    /// Protects the rule about dependencies (finding 6 of the review of 0.1.0): `ts-rs` only
+    /// generates the message types. Among the crates of the app or of the page it fails the
+    /// check.
+    #[test]
+    fn the_type_generator_planted_in_a_build_fails() {
+        let names = |list: &[&str]| list.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+        for manifest in [
+            "app/src-tauri/Cargo.toml",
+            "crates/handbuck-wasm/Cargo.toml",
+        ] {
+            assert_eq!(
+                check_shipped_dependencies(manifest, &names(&["handbuck-core", "serde"])),
+                vec![]
+            );
+            assert_eq!(
+                check_shipped_dependencies(manifest, &names(&["handbuck-core", "ts-rs", "serde"])),
+                vec![Violation {
+                    file: manifest.to_string(),
+                    line: 1,
+                    rule: NO_BUILD_HOLDS_THE_TYPE_GENERATOR,
+                    found: "ts-rs",
+                }]
+            );
+        }
     }
 
     /// Protects layer rule 1: the file system planted in the core outside `files/` fails the

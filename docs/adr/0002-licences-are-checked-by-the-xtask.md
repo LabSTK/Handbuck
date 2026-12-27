@@ -34,6 +34,10 @@ of it.
   second, and it also fails when `NOTICE` is out of date.
 - `NOTICE` lists the crates linked into the desktop app on any of the three systems, the crates in
   the WebAssembly core, and the npm packages the interface is built from.
+- Since 0.1.1 the two lists of crates are asked of `cargo tree` for each package alone.
+  `cargo metadata` resolves the workspace as one, so `NOTICE` named `ts-rs`, which only the xtask
+  uses, in the app and in the page. The check of licences still covers every crate of the lock
+  file.
 - **MPL-2.0 is on the allowed list.** Tauri brings five crates under it for parsing HTML and CSS
   (`cssparser`, `selectors` and their helpers), and the bundler brings its own under it at build
   time. MPL-2.0 asks that changes to the library's own files stay open; Handbuck does not change
