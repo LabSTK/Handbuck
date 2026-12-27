@@ -93,5 +93,112 @@
       "page.files.bytes": 115709,
       "page.files.compressed.bytes": 46749
     }
+  },
+  {
+    "date": "2026-12-27",
+    "version": "0.1.1",
+    "commit": "cecc51c",
+    "measures": {
+      "app.main": {
+        "runs": 20,
+        "median": 6.4,
+        "min": 5.2,
+        "max": 7.2,
+        "spread": 1,
+        "left_out": 2
+      },
+      "app.setup": {
+        "runs": 20,
+        "median": 115.6,
+        "min": 101.7,
+        "max": 134.1,
+        "spread": 5.8,
+        "left_out": 2
+      },
+      "app.window": {
+        "runs": 20,
+        "median": 218.2,
+        "min": 203.8,
+        "max": 237.4,
+        "spread": 13.6,
+        "left_out": 2
+      },
+      "app.script": {
+        "runs": 20,
+        "median": 347,
+        "min": 331,
+        "max": 372,
+        "spread": 19,
+        "left_out": 2
+      },
+      "app.shell": {
+        "runs": 20,
+        "median": 401.5,
+        "min": 383,
+        "max": 419,
+        "spread": 26,
+        "left_out": 2
+      },
+      "app.version": {
+        "runs": 20,
+        "median": 435,
+        "min": 417,
+        "max": 453,
+        "spread": 24,
+        "left_out": 2
+      },
+      "app.bytes": 3772447,
+      "page.first-visit.script": {
+        "runs": 10,
+        "median": 13.3,
+        "min": 9.9,
+        "max": 14.2,
+        "spread": 3.6,
+        "left_out": 1
+      },
+      "page.first-visit.shell": {
+        "runs": 10,
+        "median": 37.1,
+        "min": 31.5,
+        "max": 47.2,
+        "spread": 12.1,
+        "left_out": 1
+      },
+      "page.first-visit.version": {
+        "runs": 10,
+        "median": 70.4,
+        "min": 64.3,
+        "max": 80.5,
+        "spread": 12.6,
+        "left_out": 1
+      },
+      "page.first-visit-20mbps.shell": {
+        "runs": 10,
+        "median": 79.2,
+        "min": 72.9,
+        "max": 85.9,
+        "spread": 7.8,
+        "left_out": 1
+      },
+      "page.first-visit-20mbps.version": {
+        "runs": 10,
+        "median": 146.1,
+        "min": 139,
+        "max": 151.7,
+        "spread": 8.3,
+        "left_out": 1
+      },
+      "page.repeat-visit.version": {
+        "runs": 10,
+        "median": 63.9,
+        "min": 60.3,
+        "max": 67.2,
+        "spread": 6,
+        "left_out": 1
+      },
+      "page.download.bytes": 46656,
+      "page.files.bytes": 118100,
+      "page.files.compressed.bytes": 48022
+    }
   }
 ]

@@ -18,10 +18,10 @@ is stated here with its number and the reason, and the owner decides whether it 
 
 | Step | Budget | Status |
 |---|---|---|
-| Window on screen | 250 ms | Within: 222 ms (0.1.0), **measured at the moment the shell has made the window with its web view**, which is 28 ms under the budget. When the system has drawn the window's first picture is not measured; see "What the window number is". The budget was 150 ms until the owner moved it on 2026-12-24 |
-| Shell painted: tabs, an empty tree | 450 ms | Within: 402 ms (0.1.0). The budget was 300 ms until the owner moved it on 2026-12-24 |
+| Window on screen | 250 ms | Within: 218 ms (0.1.1), **measured at the moment the shell has made the window with its web view**, which is 32 ms under the budget. When the system has drawn the window's first picture is not measured; see "What the window number is". The budget was 150 ms until the owner moved it on 2026-12-24 |
+| Shell painted: tabs, an empty tree | 450 ms | Within: 402 ms (0.1.1). The budget was 300 ms until the owner moved it on 2026-12-24 |
 | The last-open document visible and scrollable | 600 ms | Not built yet |
-| Fully interactive: typing, switching files | 1,000 ms | Not built yet. The empty app has everything on screen at 436 ms |
+| Fully interactive: typing, switching files | 1,000 ms | Not built yet. The empty app has everything on screen at 435 ms |
 | The rest of the tree, the search index, diagrams | After that, in the background | Not built yet |
 
 ### In a session
@@ -40,28 +40,28 @@ is stated here with its number and the reason, and the owner decides whether it 
 
 | What | Budget | Status |
 |---|---|---|
-| The app | Under 15 MB | Within: 3.6 MB (0.1.0, macOS) |
-| The browser version, downloaded before the first document shows | Under 1 MB compressed | Within: 46 KB (0.1.0), of which the core is about 36 KB |
-| The browser version, first visit at 20 Mbps, to everything on screen | Under 0.5 s | Within: 167 ms (0.1.0), with no document |
+| The app | Under 15 MB | Within: 3.6 MB (0.1.1, macOS, the debug build). The program of the release build is 50 KB smaller |
+| The browser version, downloaded before the first document shows | Under 1 MB compressed | Within: 47 KB (0.1.1), of which the core is about 37 KB. The page's icon, 540 bytes, is fetched by the browser afterwards and is not in this number |
+| The browser version, first visit at 20 Mbps, to everything on screen | Under 0.5 s | Within: 146 ms (0.1.1), with no document |
 
 ## Where the start goes
 
-The warm start of the empty desktop app on the Mac below, 0.1.0, median of 20 launches:
+The warm start of the empty desktop app on the Mac below, 0.1.1, median of 20 launches:
 
 | Reached at | Step | What the time before it is |
 |---|---|---|
 | 6 ms | The program's own first line | The system starting the program |
-| 118 ms | Tauri hands over to the shell | Tauri and the system's application framework starting. None of it is Handbuck's code |
-| 222 ms | The window, with its web view, is made | Creating the window and the system's web view |
-| 353 ms | The page's own first line | The web view starting and loading the page from the app |
+| 116 ms | Tauri hands over to the shell | Tauri and the system's application framework starting. None of it is Handbuck's code |
+| 218 ms | The window, with its web view, is made | Creating the window and the system's web view |
+| 347 ms | The page's own first line | The web view starting and loading the page from the app |
 | 402 ms | The shell is painted | The interface starting, and the two frames it takes to know a paint happened |
-| 436 ms | The version is painted | One request to the core and back, and its paint |
+| 435 ms | The version is painted | One request to the core and back, and its paint |
 
 About 350 ms pass before any code of the page runs, and Handbuck decides almost none of it. The
 first two budgets were 150 and 300 ms, set before any Tauri app was measured step by step; the
 empty app missed both, and an earlier trial app had the same shape. Removing the app's default menu
 was tried and changed nothing. The owner moved the two budgets to 250 and 450 ms on 2026-12-24.
-What Handbuck can decide is everything after 353 ms, and the later budgets (600 ms to the document,
+What Handbuck can decide is everything after 347 ms, and the later budgets (600 ms to the document,
 1,000 ms to fully interactive) are unchanged.
 
 ## What the window number is
@@ -73,7 +73,7 @@ not measured: the three systems report nothing alike for it, and measuring it on
 code of its own on each. The first picture with anything in it is the next step, "shell painted",
 which is measured in the page.
 
-So the 222 ms are a lower bound for "on screen", and the room under the budget is at most 28 ms.
+So the 218 ms are a lower bound for "on screen", and the room under the budget is at most 32 ms.
 
 ## What runs between launch and the first document
 
@@ -127,8 +127,25 @@ No worse number has been accepted so far.
 | Version | Date | Window | Shell painted | Version painted | App | Page: shell, first visit | Page: everything, 20 Mbps | Page download |
 |---|---|---|---|---|---|---|---|---|
 | 0.1.0 | 2026-12-24 | 222 (24) | 402 (36) | 436 (35) | 3.6 MB | 53 (11) | 167 (19) | 46 KB |
+| 0.1.1 | 2026-12-27 | 218 (14) | 402 (26) | 435 (24) | 3.6 MB | 37 (12) | 146 (8) | 47 KB |
 
-A second run on the same day agreed within the spread for every step: window 220, shell 402,
-version 436.
+For 0.1.0 a second run on the same day agreed within the spread for every step: window 220, shell
+402, version 436.
+
+**The steps of the app are those of 0.1.0**, each within 6 ms.
+
+**The steps of the page came out 14 to 20 ms lower than in 0.1.0**, and nothing that 0.1.1 changed
+explains it: the page's first line runs at 13 ms as before, and what follows it is the same code.
+Every step after the first line waits for frames of the screen, which here come every 16.7 ms, so
+a window that the system draws a frame later moves all of them together. These are numbers of
+another day, not of a faster page. They are now the lowest recorded, so later numbers of the page
+are compared with them; if a later version measures the page 15 ms slower with no change of its
+own to explain it, this is where to look first.
+
+**What 0.1.1 adds in size.** To the app: nothing that shows, 3,772,447 bytes before and after; a
+program grows by whole pages of 16 KB. To what a first visit of the page downloads until
+everything is on screen: 452 bytes, 46,656 in all, for the page's larger script and its link to an
+icon. The icon itself is 540 bytes more, fetched by the browser by itself afterwards. Replacing
+the builder's folders made the core as WebAssembly 48 bytes smaller.
 
 Not measured: a cold start after a restart of the machine, and anything on Windows or Linux.
