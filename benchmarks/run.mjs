@@ -1,8 +1,13 @@
 // Measures what `cargo xtask build` left in `dist/`: the desktop app and the browser version.
 //
-//   cargo xtask benchmark             measure, and compare with the budgets and the last record
-//   cargo xtask benchmark --record    the same, and keep the numbers for this machine
-//   node benchmarks/run.mjs --twice   measure twice and say whether the two runs agree
+//   cargo xtask benchmark                      measure, and compare with the budgets and with the
+//                                              lowest number recorded for each step on this machine
+//   cargo xtask benchmark --record             the same, and keep the numbers for this machine,
+//                                              unless a step got worse
+//   cargo xtask benchmark --record --accept <measure>
+//                                              keep them although that step got worse: the owner
+//                                              accepted it
+//   node benchmarks/run.mjs --twice            measure twice and say whether the two runs agree
 //
 // It opens the app's window and a Chrome window, many times. Leave the screen alone while it
 // runs: a window that is hidden or not in front is drawn less often, which distorts the steps.
@@ -13,13 +18,21 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { brotliCompressSync, constants as zlib } from 'node:zlib';
 import { launchChrome, loadPage, TWENTY_MEGABITS } from './harness/chrome.mjs';
+import { conclude } from './harness/conclude.mjs';
 import { filesUnder } from './harness/files.mjs';
-import { againstBudget, agree, compare, summarise } from './harness/numbers.mjs';
+import { summarise } from './harness/numbers.mjs';
+import { readOptions } from './harness/options.mjs';
 import { builtApp, machineName, requireBuilt, root, sizeOf, webBuild, workspaceVersion } from './harness/places.mjs';
 import { runProgram } from './harness/program.mjs';
 import { serve } from './harness/server.mjs';
 
-const flags = new Set(process.argv.slice(2));
+let options;
+try {
+  options = readOptions(process.argv.slice(2));
+} catch (error) {
+  console.error(error.message);
+  process.exit(2);
+}
 const APP_LAUNCHES = 20;
 const PAGE_VISITS = 10;
 
@@ -137,74 +150,23 @@ function commit() {
 
 const recordsFile = join(root, 'benchmarks', 'records', `${machineName()}.json`);
 const records = existsSync(recordsFile) ? JSON.parse(readFileSync(recordsFile, 'utf8')) : [];
-const last = records.at(-1);
-
-const show = (value) =>
-  typeof value === 'number'
-    ? `${value.toLocaleString('en-US')} bytes`
-    : `${value.median} ms (${value.min} to ${value.max}, spread ${value.spread}, ${value.runs} runs)`;
-
-function report(measures) {
-  let worse = 0;
-  for (const [name, value] of Object.entries(measures)) {
-    const notes = [];
-    const budget = budgets[name];
-    if (budget !== undefined) {
-      const amount = typeof value === 'number' ? value : value.median;
-      notes.push(`${againstBudget(amount, budget)} the budget of ${budget.toLocaleString('en-US')}`);
-    }
-    const recorded = last?.measures[name];
-    if (recorded !== undefined && typeof value === 'number') {
-      notes.push(
-        `${(value - recorded).toLocaleString('en-US', { signDisplay: 'always' })} bytes since ${last.version}`,
-      );
-    } else if (recorded !== undefined) {
-      const { verdict, change } = compare(recorded, value);
-      notes.push(`${verdict} against ${last.version} (${change > 0 ? '+' : ''}${change} ms)`);
-      if (verdict === 'worse') worse++;
-    }
-    console.log(`  ${name.padEnd(34)} ${show(value)}${notes.length ? `  [${notes.join('; ')}]` : ''}`);
-  }
-  return worse;
-}
 
 console.log(`machine: ${machineName()}; version ${workspaceVersion()}; commit ${commit()}`);
 console.log('This opens the app and Chrome on the screen. Leave the screen alone until it is done.\n');
 
 const measures = await measure();
-console.log('');
-let worse = report(measures);
-if (!last) console.log('\nThere is no earlier record for this machine to compare with.');
-
-if (flags.has('--twice')) {
+let second;
+if (options.twice) {
   console.log('\nthe second run');
-  const second = await measure();
-  console.log('');
-  report(second);
-  const apart = Object.entries(measures).filter(
-    ([name, value]) => typeof value !== 'number' && !agree(value, second[name]),
-  );
-  if (apart.length > 0) {
-    console.log(`\nThe two runs do not agree within the spread for: ${apart.map(([name]) => name).join(', ')}`);
-    worse++;
-  } else {
-    console.log('\nThe two runs agree within the spread for every step.');
-  }
+  second = await measure();
 }
 
-if (flags.has('--record')) {
-  records.push({
-    date: new Date().toISOString().slice(0, 10),
-    version: workspaceVersion(),
-    commit: commit(),
-    measures,
-  });
+const stamp = { date: new Date().toISOString().slice(0, 10), version: workspaceVersion(), commit: commit() };
+const conclusion = conclude({ measures, second, records, budgets, options, stamp });
+console.log(conclusion.say.join('\n'));
+if (conclusion.record) {
   mkdirSync(join(root, 'benchmarks', 'records'), { recursive: true });
-  writeFileSync(recordsFile, `${JSON.stringify(records, null, 2)}\n`);
+  writeFileSync(recordsFile, `${JSON.stringify([...records, conclusion.record], null, 2)}\n`);
   console.log(`\nrecorded in ${recordsFile}`);
 }
-
-if (worse > 0 && !flags.has('--record')) {
-  console.log('\nA step got worse by more than the noise.');
-  process.exit(1);
-}
+if (conclusion.failed) process.exit(1);

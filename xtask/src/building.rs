@@ -144,13 +144,12 @@ pub fn build_steps(steps: &mut Steps) -> Outcome {
 }
 
 /// `cargo xtask benchmark`: measures what `cargo xtask build` left in `dist/`. It opens the
-/// app's window and a Chrome window. With `--record` the numbers are kept for this machine.
-pub fn benchmark(record: bool) -> Outcome {
+/// app's window and a Chrome window. The options are the benchmark's own
+/// (`benchmarks/harness/options.mjs`): with `--record` the numbers are kept for this machine.
+pub fn benchmark(options: &[&str]) -> Outcome {
     let mut command = node();
     command.arg(path(["benchmarks", "run.mjs"]));
-    if record {
-        command.arg("--record");
-    }
+    command.args(options);
     run("the benchmarks", &mut command)
 }
 

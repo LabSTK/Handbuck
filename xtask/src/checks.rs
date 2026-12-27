@@ -51,8 +51,8 @@ pub fn slow_check() -> Outcome {
         run("the tests of the built app and page", &mut command)
     })?;
     steps.step(
-        "the benchmarks, against the budgets and the last record",
-        || benchmark(false),
+        "the benchmarks, against the budgets and the lowest record",
+        || benchmark(&[]),
     )?;
     steps.summary();
     println!("\nslow-check passed");

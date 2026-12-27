@@ -83,7 +83,9 @@ checked for.
 
 1. The budgets it touches were measured with the harness. A miss is stated with its number and the
    reason.
-2. No number recorded earlier got worse by more than the noise.
+2. No number recorded earlier got worse by more than the noise. A step is compared with the lowest
+   median recorded for it on the machine, not with the last one; a worse number stands only when
+   the owner accepts it, and this page then says why.
 3. Nothing new runs between launch and the first document, or the list above says why.
 4. Nothing new works on the thread that draws for longer than a frame.
 5. Anything heavy loads on first use, and a test shows it absent from the first load.
@@ -92,8 +94,12 @@ checked for.
 ## Recorded numbers
 
 Numbers belong to a machine and are compared only with earlier numbers from the same machine. The
-full records are in `benchmarks/records/`. Times are medians in milliseconds, with the spread
-(highest minus lowest run) in brackets.
+full records are in `benchmarks/records/`. Times are medians in milliseconds, with the spread in
+brackets. For 0.1.0 the spread is the highest run minus the lowest. From 0.1.1 on the slowest and
+the fastest tenth of the runs are left out of it, so that one slow run cannot widen it
+([benchmarks/README.md](../benchmarks/README.md), "Noise").
+
+No worse number has been accepted so far.
 
 ### Apple M2 Pro, macOS (`darwin-arm64-apple-m2-pro`)
 

@@ -6,7 +6,8 @@
 //! cargo xtask build           the desktop app and the browser version, into dist/
 //! cargo xtask generate-types  writes the TypeScript message types from the Rust ones
 //! cargo xtask notice          writes NOTICE from the lock files
-//! cargo xtask benchmark       measures the built app and page; --record keeps the numbers
+//! cargo xtask benchmark       measures the built app and page; --record keeps the numbers,
+//!                             and --accept <measure> with it keeps a worse one the owner accepted
 //! ```
 //!
 //! They are the same on macOS, Windows and Linux: no shell script, and no path built by joining
@@ -22,7 +23,7 @@ mod types;
 
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask <check | slow-check | build | generate-types | notice | benchmark [--record]>";
+const USAGE: &str = "usage: cargo xtask <check | slow-check | build | generate-types | notice | benchmark [--record [--accept <measure>]…]>";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -33,8 +34,8 @@ fn main() -> ExitCode {
         (Some("build"), []) => building::build(),
         (Some("generate-types"), []) => types::generate(),
         (Some("notice"), []) => licences::write_notice(),
-        (Some("benchmark"), []) => building::benchmark(false),
-        (Some("benchmark"), ["--record"]) => building::benchmark(true),
+        // The benchmark reads its own options, before it opens a window.
+        (Some("benchmark"), options) => building::benchmark(options),
         _ => Err(USAGE.to_string()),
     };
     match result {

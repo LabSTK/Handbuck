@@ -18,9 +18,10 @@ less often by the system, which distorts the steps.
 
 | Command | What it does |
 |---|---|
-| `cargo xtask benchmark` | Measures, compares with the budgets and with the last record of this machine, and fails if a step got worse by more than the noise |
-| `cargo xtask benchmark --record` | The same, and appends the numbers to this machine's record |
-| `node benchmarks/run.mjs --twice` | Measures twice and says whether the two runs agree within the spread |
+| `cargo xtask benchmark` | Measures, compares each step with its budget and with the lowest number recorded for it on this machine, and fails if a step got worse by more than the noise |
+| `cargo xtask benchmark --record` | The same, and appends the numbers to this machine's record. If a step got worse it fails all the same, and records nothing |
+| `cargo xtask benchmark --record --accept <measure>` | Records although that step got worse, and names the step in the record. Only when the owner accepted the worse number. `--accept` may be given several times; it is refused for a step that did not get worse |
+| `node benchmarks/run.mjs --twice` | Measures twice and says whether the two runs agree within the spread. Records nothing |
 
 ## What is measured
 
@@ -49,14 +50,39 @@ launch does.
 ## Noise
 
 A step is summarised over its runs by its median, its lowest and highest value, and its **spread**:
-highest minus lowest. The spread is what "noise" means here.
+the highest run minus the lowest **after the slowest and the fastest tenth of the runs are left
+out**. With twenty launches that is two runs at each end, with ten visits one. One slow run can
+therefore not widen the spread; it still shows in the highest value. The spread is what "noise"
+means here.
 
 - Two runs **agree** when their medians differ by no more than the larger of their spreads.
-- A step is **worse** than its last record when its median is above the recorded median by more
-  than the larger of the two spreads.
+- A step is **worse** when its median is above the recorded median by more than the larger of the
+  two spreads.
 
-A busy machine widens the spread, which makes the comparison more forgiving, not less. Numbers
-worth recording are taken on a machine that is doing nothing else.
+## What a number is compared with
+
+**The lowest median recorded for that step on this machine**, not the last one. Compared only with
+the record before it, a step that gets 30 ms slower in each of three versions would be "within the
+noise" three times.
+
+A worse number therefore fails the command until the code is faster again, or until **the owner
+accepts it**. An accepted number is recorded with `--record --accept <measure>`: the record then
+names the step in its `accepted` list, and the comparison for that step starts again at that
+record. Earlier records are no longer looked at for it. Why the owner accepted it is written in
+`docs/speed.md`.
+
+The first record, of 0.1.0, was summarised when the spread was still the highest run minus the
+lowest, and its runs were not kept. One visit of ten took 299 ms there and gave
+`page.first-visit.version` a spread of 227 ms. A summary made that way has no `left_out`, and its
+spread is not used: such a step is held to the spread of the new measurement alone.
+
+Sizes are not times: a size is set beside the last record, so that what a version adds is stated,
+and is held by its budget.
+
+The numbers of one build still differ from one session to the next by more than the spread of
+either when the machine is busy: three sessions measured the same build at 402, 461 and 491 ms for
+the shell while the machine was in use. Measure on a machine that is doing nothing else. A run that
+fails on a busy machine is run again on an idle one before anything is concluded from it.
 
 ## Budgets
 
@@ -68,8 +94,23 @@ decision, and `docs/speed.md` records it.
 
 `records/` holds one file for each machine, named after its system and its processor, **never
 after the machine's own name**, which may hold a person's name. Each record has the date, the
-version, the commit and every measure. Numbers are compared only with earlier numbers from the same
-machine.
+version, the commit and every measure, and `accepted` where the owner accepted a worse number.
+Numbers are compared only with earlier numbers from the same machine.
+
+```json
+{
+  "date": "2026-12-27",
+  "version": "0.1.1",
+  "commit": "0000000",
+  "accepted": ["app.shell"],
+  "measures": {
+    "app.shell": { "runs": 20, "median": 402, "min": 384, "max": 420, "spread": 22, "left_out": 2 },
+    "app.bytes": 3772447
+  }
+}
+```
+
+`left_out` is the number of runs left out of the spread at each end.
 
 ## How the app reports
 
@@ -96,5 +137,5 @@ page's code runs. In Chrome the driving script sets the same, and reads the repo
 
 ## The harness's own tests
 
-`harness/*.test.mjs` test the arithmetic and the starting of a program on a stand-in that opens no
-window. They are part of `cargo xtask check`.
+`harness/*.test.mjs` test the arithmetic, what a run ends with, the options, and the starting of a
+program on a stand-in that opens no window. They are part of `cargo xtask check`.
