@@ -70,3 +70,11 @@ page and fails on either folder (`tests/built/names-no-folder-of-the-builder.tes
 - **The check for network clients covers the system the app is built on** (0.1.0). On Windows and
   Linux, Tauri itself brings in an HTTP client. Whether it can be left out there is for the phase
   that builds those systems.
+- **A dependency that reads files or opens a connection by itself** (0.1.1). The layer rules read
+  the source of the core and of the shell, and compare the app's crates with a list of named
+  network clients. A crate outside that list that does either by itself passes them. Dependencies
+  are few and are read when one is added.
+- **The release build is not observed while it runs** (0.1.1). It holds no code that reports, so
+  the `Bridge` contract, the policy probe and the benchmarks run on the debug build only. The
+  release build is checked by what it does not hold and by a start of its page; that its app
+  behaves as the debug build's does rests on the two being the same program apart from that code.
