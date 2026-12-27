@@ -39,10 +39,11 @@ Where the two pull apart, the safe behaviour is kept and made fast.
 - **Do not diverge silently.** If a decision in `docs/adr/` or a specification turns out wrong,
   write a new decision record and say so. A change that weakens a line of the trust list or loosens
   a budget needs the owner's agreement first.
-- **Layers.** The core has no Tauri type and no window, and names the file system and the network
-  only in `crates/handbuck-core/src/files/`. Tauri is imported only in `ui/src/bridge/`. Only HTML
-  made by the core's renderer is put on the page, and only by `ui/src/rendered/core-html.ts`. The
-  desktop app links no network client. `cargo xtask check` fails on each of these.
+- **Layers.** The core has no Tauri type and no window, and names the file system, the network and
+  other programs only in `crates/handbuck-core/src/files/`. Tauri is imported only in
+  `ui/src/bridge/`. Only HTML made by the core's renderer is put on the page, and only by
+  `ui/src/rendered/core-html.ts`. The desktop app links no network client. `cargo xtask check`
+  fails on each of these.
 - **Contracts and conformance are the gate for behaviour.** Every `Bridge` passes
   `ui/src/bridge/contract.ts`. The native core and the WebAssembly core pass the same cases in
   `conformance/cases/`. A difference is fixed in the implementation, never excused in the test.
@@ -73,9 +74,14 @@ Where the two pull apart, the safe behaviour is kept and made fast.
 | Command | When | What it holds |
 |---|---|---|
 | `cargo xtask check` | After every change | The message types of the two sides agree; the layer rules; licences and `NOTICE`; formatting and lints for Rust and TypeScript; the core compiles to WebAssembly; types; the tests of the interface on `FakeBridge`; the harness's own tests; the Rust tests, with conformance on the native core |
-| `cargo xtask slow-check` | Before work is called done | Everything in `check` with the tests marked slow; then it builds the app and the page, runs the tests in `tests/built/` against both, and runs the benchmarks against the budgets and the last record of this machine |
+| `cargo xtask slow-check` | Before work is called done | Everything in `check` with the tests marked slow; then it builds the debug build of the app and of the page, runs the tests in `tests/built/` against both, and runs the benchmarks against the budgets and the lowest number recorded for each step on this machine |
 
 A test is slow by a marker, not by its name: `#[ignore = "slow"]` in Rust.
+
+There are two builds (`README.md`, "The two builds"). `cargo xtask build`, `slow-check` and the
+benchmarks make and use the debug build, in `dist/debug/`, which holds the code that reports to
+them. The release build, without that code, is made with `cargo xtask build --release` into
+`dist/release/`, **only when the owner asks**: no check and no version makes it.
 
 ## The building machine
 
@@ -96,7 +102,8 @@ A test is slow by a marker, not by its name: `#[ignore = "slow"]` in Rust.
 - **A commit message is one line that says what was implemented, and nothing else.**
 - Never push, add a remote, tag or publish unless the owner asks in that session.
 - The version is written once, in `[workspace.package]` of `Cargo.toml`. Cutting a version means
-  the number, an entry in `CHANGELOG.md`, a local commit, and the builds in `dist/`. Nothing else.
+  the number, an entry in `CHANGELOG.md`, a local commit, and the debug builds in `dist/debug/`.
+  Nothing else.
 
 ## Review
 
