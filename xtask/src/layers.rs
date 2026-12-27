@@ -5,7 +5,8 @@
 //! 2. Nothing in `ui/` outside `src/bridge/` imports Tauri.
 //! 3. The interface puts no HTML on the page itself. Only `ui/src/rendered/core-html.ts` may,
 //!    and it is given HTML made by the core's renderer.
-//! 4. The desktop app links no network client: nothing in it can open a connection.
+//! 4. The desktop app links none of the network clients named below, on the system it is built
+//!    on, and the shell's own source names no network interface of the standard library.
 //!
 //! The rules read the source as text. That is blunt on purpose: a rule that a comment can trip
 //! is cheaper than a rule that a clever import can pass.
@@ -23,8 +24,8 @@
 //!   so their names fail after `.` or `::`, whatever they are called on.
 //!
 //! What a text rule cannot see: a crate that reads files or opens connections by itself, used
-//! from the core, passes rule 1. The dependencies of the core are few and are read when one is
-//! added (`AGENTS.md`, "Dependencies").
+//! from the core or from the shell, passes rules 1 and 4 unless rule 4 names it. The
+//! dependencies are few and are read when one is added (`AGENTS.md`, "Dependencies").
 
 use crate::tools::{Outcome, cargo, files_under, output, path};
 
@@ -43,6 +44,7 @@ const TAURI_ONLY_BEHIND_BRIDGE: &str = "only ui/src/bridge/ imports Tauri";
 const ONLY_THE_CORES_HTML: &str = "only ui/src/rendered/core-html.ts puts HTML on the page";
 
 const APP_HAS_NO_NETWORK_CLIENT: &str = "the desktop app links no network client";
+const SHELL_NAMES_NO_NETWORK: &str = "the shell's own source names no network interface";
 const NETWORK_CLIENTS: [&str; 14] = [
     "reqwest",
     "hyper",
@@ -60,6 +62,7 @@ const NETWORK_CLIENTS: [&str; 14] = [
     "mio",
 ];
 
+const SHELL_SOURCE: &str = "app/src-tauri/src/";
 const CORE_SOURCE: &str = "crates/handbuck-core/src/";
 const CORE_FILES: &str = "crates/handbuck-core/src/files/";
 const UI: &str = "ui/";
@@ -72,6 +75,16 @@ const TAURI_IN_RUST: [&str; 4] = ["tauri::", "tauri_", "wry::", "tao::"];
 /// violation calls it. `*` stands for a glob import of the whole crate and `as` for the crate
 /// under another name.
 type ForbiddenPart = (&'static str, &'static str, &'static str);
+/// The shell may write the harness's report and leave the program, so only the network is
+/// forbidden there.
+const NETWORK: [ForbiddenPart; 6] = [
+    ("std", "net", "std::net"),
+    ("std", "*", "std::*"),
+    ("std", "as", "std as"),
+    ("tokio", "net", "tokio::net"),
+    ("tokio", "*", "tokio::*"),
+    ("tokio", "as", "tokio as"),
+];
 const FILES_NETWORK_AND_PROGRAMS: [ForbiddenPart; 10] = [
     ("std", "fs", "std::fs"),
     ("std", "net", "std::net"),
@@ -283,6 +296,13 @@ pub fn check_file(file: &str, text: &str) -> Vec<Violation> {
                     .map(|(line, name)| (line, rule, name)),
             );
         }
+    } else if file.starts_with(SHELL_SOURCE) && file.ends_with(".rs") {
+        quotes = &QUOTES_IN_RUST;
+        found.extend(
+            forbidden_parts_of_paths(&pieces(text), &NETWORK)
+                .into_iter()
+                .map(|(line, name)| (line, SHELL_NAMES_NO_NETWORK, name)),
+        );
     } else if file.starts_with(UI) && INTERFACE_SOURCE.iter().any(|ending| file.ends_with(ending)) {
         if !file.starts_with(UI_BRIDGE) {
             words.push((TAURI_ONLY_BEHIND_BRIDGE, &TAURI_IN_THE_INTERFACE));
@@ -354,6 +374,7 @@ pub fn check() -> Outcome {
     let mut violations = Vec::new();
     for (file, on_disk) in files_under(&path(["crates", "handbuck-core", "src"]), &[])
         .into_iter()
+        .chain(files_under(&path(["app", "src-tauri", "src"]), &[]))
         .chain(files_under(
             &path(["ui"]),
             &["node_modules", "dist-app", "dist-web", "wasm"],
@@ -464,6 +485,42 @@ mod tests {
             assert_eq!(found.len(), 1, "{planted}");
             assert_eq!(found[0].rule, APP_HAS_NO_NETWORK_CLIENT);
         }
+    }
+
+    /// Protects T7 and layer rule 4 (finding 2 of the review of 0.1.0): the shell's own source
+    /// names no network interface, in any spelling. The file system and leaving the program
+    /// stay allowed there.
+    #[test]
+    fn the_network_planted_in_the_shell_fails() {
+        for (planted, found) in [
+            (
+                "fn call() { let _ = std::net::TcpStream::connect(\"example.com:80\"); }\n",
+                "std::net",
+            ),
+            ("use std::{fs, net::UdpSocket};\n", "std::net"),
+            ("use std::os::unix::net::UnixStream;\n", "std::net"),
+            ("use tokio::net::TcpListener;\n", "tokio::net"),
+            ("use std::*;\n", "std::*"),
+            ("use std as standard;\n", "std as"),
+        ] {
+            for file in ["app/src-tauri/src/main.rs", "app/src-tauri/src/harness.rs"] {
+                assert_eq!(
+                    check_file(file, planted)
+                        .into_iter()
+                        .map(|violation| (violation.rule, violation.found))
+                        .collect::<Vec<_>>(),
+                    vec![(SHELL_NAMES_NO_NETWORK, found)],
+                    "{planted}"
+                );
+            }
+        }
+        assert_eq!(
+            rules(
+                "app/src-tauri/src/harness.rs",
+                "use std::fs::OpenOptions;\nuse std::path::PathBuf;\nfn leave() { std::process::exit(0) }\n"
+            ),
+            Vec::<&str>::new()
+        );
     }
 
     /// Protects layer rule 1: the file system planted in the core outside `files/` fails the

@@ -18,7 +18,7 @@ empty app and the empty page reach nothing but themselves.
 | T4 | A change made outside the app is overwritten by a save | A save writes only if the file is still what the app last read; otherwise the two are merged first. Two changes to the same block are a conflict for that block, shown to the person; the file keeps the outside change until they decide | Not built yet |
 | T5 | A half-written file is left behind, or shown | Writing goes to a temporary file in the same folder, then a rename. A file that is being written by someone else is read again until two reads agree | Not built yet |
 | T6 | A document runs code | Raw HTML is shown through a fixed list of allowed tags and attributes. No script, no event handler, no `javascript:` address survives. The page has a content security policy that forbids inline script. Diagrams are drawn in their strict mode | **In part (0.1.0).** The content security policy is in place in the app and in the page: no inline script, no origin but the page's own. Tests: `tests/built/calls-nothing-but-itself.test.mjs` tries an inline script in the built app and in the built page and sees the policy refuse it; it reads both policies as written; it finds no script inside the built HTML. The layer check fails on HTML put on the page by the interface (`xtask/src/layers.rs`, with a planted fault). The allowed list for raw HTML is not built yet: no document is shown |
-| T7 | Opening a document makes the app call out | Remote images are not loaded until the person allows them for the project. There is no telemetry and no update check. A link opens in the system's browser only on a click, with its address shown | **In part (0.1.0).** The built app loads nothing but itself and its policy refuses a connection to another origin (`tests/built/calls-nothing-but-itself.test.mjs`). The desktop app links no network client on the system it is built on (`xtask/src/layers.rs`, rule 4, with a planted fault). Images and links are not built yet |
+| T7 | Opening a document makes the app call out | Remote images are not loaded until the person allows them for the project. There is no telemetry and no update check. A link opens in the system's browser only on a click, with its address shown | **In part (0.1.0).** The built app loads nothing but itself and its policy refuses a connection to another origin (`tests/built/calls-nothing-but-itself.test.mjs`). The desktop app links none of the fourteen network clients that layer rule 4 names, on the system it is built on, and the shell's own source names no network interface of the standard library (`xtask/src/layers.rs`, rule 4, each with a planted fault; since 0.1.1 the rule also reads the shell's source). Images and links are not built yet |
 | T8 | The app writes outside the project and its own data folder | Every path is resolved and checked against the project's folder before a write. A link out of the project (a symbolic link, `..`) is not followed for writing | Not built yet. The app writes no file, with one exception that is not for people: started by the benchmark harness, it appends its report to the file the harness names (`benchmarks/README.md`) |
 | T9 | A file makes the app crash, hang or eat the machine | Limits on size and nesting, checked before the work. A file that is not text is said to be so. Every error of a reader becomes an error code with the file's name | Not built yet |
 | T10 | The app writes into a document something nobody asked for | Review compares versions and leaves no marks. "Last looked at" is kept in the app's data. An anchor is added only when a person asks for a link to that spot | Not built yet |
@@ -31,8 +31,12 @@ empty app and the empty page reach nothing but themselves.
 The system's web view on macOS does not list what a page loaded from the app's own files, so "the
 app loaded nothing from elsewhere" is shown in three parts: the page lives at the app's own
 address; in a normal run its content security policy had nothing to refuse; and a second run shows
-that the policy does refuse an inline script and a connection to another origin. That the native
-side can open no connection is the layer check on the crates the app is linked from.
+that the policy does refuse an inline script and a connection to another origin.
+
+For the native side, two things are checked, and they are less than "it can open no connection":
+none of the network clients that layer rule 4 names is among the crates the app is linked from on
+the system it is built on, and the shell's own source names no network interface of the standard
+library. A crate outside that list that opens a connection by itself would pass both.
 
 ## What is not protected
 

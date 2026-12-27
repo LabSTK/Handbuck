@@ -63,7 +63,8 @@ test('the policy of the built page refuses an inline script and another origin',
 // view lists no resource it loaded from the app itself, so the proof has three parts: the page
 // lives at the app's own address; in a normal run its policy had nothing to refuse, and the
 // next test shows the policy does refuse; and what the web view does list is nowhere else.
-// That the native side can open no connection is layer rule 4 of `cargo xtask check`.
+// For the native side, layer rule 4 of `cargo xtask check` holds that the app links none of the
+// network clients it names and that the shell's own source names no network interface.
 test('the built desktop app loads nothing but itself', async () => {
   const report = await runProgram(requireBuilt(builtApp().program));
   assert.ok(THE_APP_ITSELF.includes(report.info.origin), report.info.origin);
