@@ -9,10 +9,24 @@ const digest = (files) => {
   return hash.digest('hex');
 };
 
-// Protects the corpus: the generated documents are the same in every run, so a number measured
-// on them can be compared with an earlier one.
-test('the generated corpus is the same in every run', () => {
+// Protects the corpus (finding 9 of the review of 0.1.0): the generated documents are the same
+// bytes in every run, on every machine and in every version, so a number measured on them can be
+// compared with an earlier one. A change to the generator that changes one byte fails here; the
+// hash is then changed on purpose, and the numbers measured before are no longer comparable.
+test('the generated corpus is the bytes it has always been', () => {
+  assert.equal(digest(generate()), 'c108e0eb481cf706958cd84ec35335f3d9f81d276bfdc1d4d1afe5bd83c355df');
   assert.equal(digest(generate()), digest(generate()));
+});
+
+// Protects the corpus on three systems: a document is named with `/` between the parts of its
+// path, whatever the system separates them with, so the hash above is the same everywhere.
+test('the documents of the generated corpus are named the same on every system', () => {
+  const names = generate().map(([path]) => path);
+  assert.deepEqual(
+    names.filter((name) => name.includes('\\')),
+    [],
+  );
+  assert.ok(names.some((name) => /^project\/[a-z]+\/[a-z-]+-\d+\/[a-z-]+-\d+\.md$/.test(name)));
 });
 
 // Protects the corpus: the documents the budgets name have the sizes the plan names.

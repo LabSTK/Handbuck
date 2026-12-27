@@ -70,12 +70,16 @@ and a core of different versions therefore fail loudly and at once, not subtly l
 2. A request of an unknown type is answered with `bad_request`.
 3. A request with an unknown field is answered with `bad_request`.
 4. Forty requests made at the same time each get their own answer.
-5. A response is plain data.
+5. A response is plain data: what JSON can carry and nothing else. No object of a class, no
+   function, no `undefined`, no number that is not finite.
 
 It runs under Vitest against `FakeBridge` (`cargo xtask check`), and inside the built page in
 Chrome against `WorkerBridge` and inside the built desktop app against `TauriBridge`
 (`cargo xtask slow-check`, `tests/built/bridge-contract.test.mjs`). A difference between
 implementations is fixed in the implementation.
+
+The contract is tested itself: `ui/src/bridge/contract.test.ts` holds one wrong bridge for each
+check, and each check fails on its own.
 
 ## Changing a message
 

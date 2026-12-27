@@ -15,9 +15,11 @@ import { serve } from '../../benchmarks/harness/server.mjs';
 // The second pair is how the same two are addressed on Windows.
 const THE_APP_ITSELF = ['tauri://localhost', 'ipc://localhost', 'http://tauri.localhost', 'http://ipc.localhost'];
 
+// Whether the attempt to connect failed is not asked: it is made to a port of this machine where
+// nothing listens, so it fails with a policy and without one. What shows the policy at work is
+// what the policy itself reported, and for the page also that the attempt was never a request.
 function assertPolicyRefused(info) {
   assert.equal(info.policy.inline_script_ran, false, 'an inline script ran');
-  assert.equal(info.policy.outside_connection, 'failed', 'a connection to another origin was made');
   const refused = info.refused_by_the_policy.map((entry) => entry.split(' ')[0]);
   assert.ok(refused.includes('script-src-elem'), JSON.stringify(info.refused_by_the_policy));
   assert.ok(refused.includes('connect-src'), JSON.stringify(info.refused_by_the_policy));

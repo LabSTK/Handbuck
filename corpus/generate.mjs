@@ -10,7 +10,7 @@
 // P03 adds a project of 100,000 files.
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SEED = 20261203;
@@ -144,7 +144,7 @@ function makeProject() {
       for (let f = 0; f < n; f++) {
         const name = `${pick(WORDS)}-${pick(WORDS)}-${f + 1}.md`;
         sd.children.push(fileNode(name));
-        files.push([join(t, sd.name, name), `# ${title()}\n\n${paragraph()}\n`]);
+        files.push([posix.join(t, sd.name, name), `# ${title()}\n\n${paragraph()}\n`]);
       }
       d.children.push(sd);
     }
@@ -152,7 +152,7 @@ function makeProject() {
     for (let f = 0; f < n; f++) {
       const name = `${pick(WORDS)}-${f + 1}.md`;
       d.children.push(fileNode(name));
-      files.push([join(t, name), `# ${title()}\n\n${paragraph()}\n`]);
+      files.push([posix.join(t, name), `# ${title()}\n\n${paragraph()}\n`]);
     }
     tree.push(d);
   }
@@ -168,7 +168,10 @@ function makeProject() {
   return { tree, files };
 }
 
-/** Every generated file, as [path inside the corpus, content]. The same on every call. */
+/**
+ * Every generated file, as [path inside the corpus, content]. The same on every call and on every
+ * system: the parts of a path are separated by `/`.
+ */
 export function generate() {
   rnd = mulberry32(SEED);
   const document = makeDoc(2000);
@@ -178,7 +181,7 @@ export function generate() {
   return [
     ['document.md', document],
     ['document-20k.md', large],
-    ...files.map(([path, content]) => [join('project', path), content]),
+    ...files.map(([path, content]) => [posix.join('project', path), content]),
   ];
 }
 
@@ -186,7 +189,7 @@ export function writeCorpus(folder) {
   rmSync(folder, { recursive: true, force: true });
   const files = generate();
   for (const [path, content] of files) {
-    const file = join(folder, path);
+    const file = join(folder, ...path.split('/'));
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, content);
   }

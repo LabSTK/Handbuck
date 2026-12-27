@@ -26,6 +26,36 @@ function same(actual: unknown, expected: unknown): string | undefined {
   return a === e ? undefined : `expected ${e}, got ${a}`;
 }
 
+/**
+ * Why a value is not plain data, or `undefined` when it is. Plain data is what JSON can carry:
+ * `null`, `true` and `false`, numbers, text, lists, and objects that are of no class. A response
+ * reaches the interface as JSON through the two real bridges; this holds `FakeBridge`, and any
+ * later one, to answering with the same kind of thing.
+ */
+export function notPlainData(value: unknown, where = 'the response'): string | undefined {
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') return undefined;
+  if (typeof value === 'number') return Number.isFinite(value) ? undefined : `${where} is a number JSON cannot carry`;
+  if (typeof value !== 'object') return `${where} is ${value === undefined ? 'undefined' : `a ${typeof value}`}`;
+  const inside = (key: string) => (where === 'the response' ? key : `${where}.${key}`);
+  if (Array.isArray(value)) {
+    for (const [index, item] of value.entries()) {
+      const why = notPlainData(item, where === 'the response' ? `[${index}]` : `${where}[${index}]`);
+      if (why) return why;
+    }
+    return undefined;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) {
+    return `${where} is an object of ${prototype.constructor?.name ?? 'a class'}`;
+  }
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key === 'symbol') return `${where} has a key that is a symbol`;
+    const why = notPlainData((value as Record<string, unknown>)[key], inside(key));
+    if (why) return why;
+  }
+  return undefined;
+}
+
 /** A request the type system would refuse, as a broken or an older interface might send it. */
 const malformed = (value: unknown) => value as Request;
 
@@ -55,13 +85,7 @@ export async function runBridgeContract(bridge: Bridge, expectations: ContractEx
         return wrong === -1 ? undefined : `answer ${wrong} was ${JSON.stringify(responses[wrong])}`;
       },
     ],
-    [
-      'a response is plain data',
-      async () => {
-        const response = await bridge.request({ type: 'about' });
-        return same(structuredClone(response), JSON.parse(JSON.stringify(response)));
-      },
-    ],
+    ['a response is plain data', async () => notPlainData(await bridge.request({ type: 'about' }))],
   ];
 
   const results: ContractResult[] = [];

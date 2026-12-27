@@ -12,6 +12,10 @@ test('the harness reads the report of a program', async () => {
   assert.equal(report.version, '0.0.0');
   assert.equal(report.info.task, 'contract');
   assert.equal(report.steps.main, 1);
+  // The program counts its steps from the moment the harness says it was started. Without that
+  // moment the step is not a number at all (finding 9 of the review of 0.1.0: the range below
+  // alone let that through).
+  assert.equal(typeof report.steps.window, 'number', 'the program was not told when it was started');
   assert.ok(report.steps.window >= 0 && report.steps.window < 10000, String(report.steps.window));
 });
 

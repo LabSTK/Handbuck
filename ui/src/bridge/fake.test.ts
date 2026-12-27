@@ -10,13 +10,6 @@ test('FakeBridge passes the Bridge contract', async () => {
   expect(results.length).toBeGreaterThan(0);
 });
 
-// Protects the contract itself: it must be able to fail. A bridge that reports another version
-// than the core's does not pass.
-test('the contract fails a bridge that answers wrongly', async () => {
-  const results = await runBridgeContract(new FakeBridge('1.2.3'), { version: '9.9.9' });
-  expect(results.some((result) => !result.passed)).toBe(true);
-});
-
 // Protects tests of the interface: a scripted answer is given, and the requests are recorded.
 test('FakeBridge gives a scripted answer and records what was asked', async () => {
   const bridge = new FakeBridge('1.2.3');

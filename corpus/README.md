@@ -18,8 +18,12 @@ anyone's work**: this repository is public.
 | `document-20k.md` | 20,004 lines, about 2 MB: the large document the speed budgets name |
 | `project/` | 245 small documents in folders |
 
-`corpus/generate.test.mjs` holds the generator to these sizes and to giving the same bytes in every
-run, so a number measured on them can be compared with an earlier one.
+`corpus/generate.test.mjs` holds the generator to these sizes and to its bytes: the test pins a
+hash of every generated file, with its name. A number measured on these documents can therefore be
+compared with an earlier one. A change to the generator that changes one byte fails the test; the
+hash is then changed on purpose, and the numbers measured before are no longer comparable.
+
+A document is named with `/` between the parts of its path on every system.
 
 ## Git must not touch the bytes
 

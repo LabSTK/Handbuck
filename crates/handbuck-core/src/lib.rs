@@ -20,8 +20,13 @@ pub fn version() -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    /// Protects the rule that the version is written in one place: the core reports the
-    /// workspace's version, in the form `major.minor.patch`.
+    /// The workspace's `Cargo.toml`, read when the tests are compiled: the core reaches no file
+    /// when it runs.
+    const WORKSPACE_MANIFEST: &str = include_str!("../../../Cargo.toml");
+
+    /// Protects the rule that the version is written in one place: the core reports the version
+    /// that `[workspace.package]` of the workspace's `Cargo.toml` holds, in the form
+    /// `major.minor.patch`.
     #[test]
     fn version_is_the_workspace_version() {
         let version = super::version();
@@ -31,7 +36,16 @@ mod tests {
             parts.iter().all(|part| part.parse::<u32>().is_ok()),
             "{version}"
         );
-        assert_eq!(version, env!("CARGO_PKG_VERSION"));
+        let written = WORKSPACE_MANIFEST
+            .split("[workspace.package]")
+            .nth(1)
+            .and_then(|section| {
+                section
+                    .lines()
+                    .find_map(|line| line.trim().strip_prefix("version"))
+            })
+            .map(|rest| rest.trim_start_matches([' ', '=']).trim_matches('"'));
+        assert_eq!(Some(version), written);
     }
 
     /// Protects the split between the two commands: this test is marked slow, so it runs in
