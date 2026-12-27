@@ -49,7 +49,7 @@ test('a case that differs by one byte fails', async () => {
 
 // Protects the conformance runner: a kind the subject does not know fails; it is not skipped.
 test('an unknown kind fails', async () => {
-  const lower = { ...upper('DEER', 'deer'), 'case.json': '{ "kind": "lower" }' };
+  const lower = { ...upper('DEER', 'deer'), 'case.json': '{ "kind": "lower", "protects": "the runner" }' };
   await withCases({ a: lower }, async (folder) => {
     const failures = await runCases(readCases(folder), standIn);
     assert.equal(failures.length, 1);
@@ -59,7 +59,31 @@ test('an unknown kind fails', async () => {
 
 // Protects the conformance runner: a case with a missing file is an error, not a pass.
 test('a case without its expected file is an error', async () => {
-  await withCases({ a: { 'case.json': '{ "kind": "upper" }', 'input.txt': 'deer' } }, async (folder) => {
+  const described = '{ "kind": "upper", "protects": "the runner" }';
+  await withCases({ a: { 'case.json': described, 'input.txt': 'deer' } }, async (folder) => {
     assert.throws(() => readCases(folder), /expected one file named expected/);
+  });
+});
+
+// Protects the test rules (finding 10 of the review of 0.1.0): every case says what it protects.
+// A case that does not is an error, not a case that runs.
+test('a case that does not say what it protects is an error', async () => {
+  for (const described of [
+    '{ "kind": "upper" }',
+    '{ "kind": "upper", "protects": "" }',
+    '{ "kind": "upper", "protects": 7 }',
+  ]) {
+    await withCases({ a: { ...upper('deer', 'DEER'), 'case.json': described } }, async (folder) => {
+      assert.throws(() => readCases(folder), /case a: case\.json does not say what the case protects/, described);
+    });
+  }
+});
+
+// Protects the agreement of the two runners (finding 10 of the review of 0.1.0): a case is
+// described by the file `case.json` and by no other file whose name starts with `case.`.
+test('a case described by another file than case.json is an error', async () => {
+  const { 'case.json': described, ...files } = upper('deer', 'DEER');
+  await withCases({ a: { ...files, 'case.txt': described } }, async (folder) => {
+    assert.throws(() => readCases(folder), /case a: there is no case\.json/);
   });
 });

@@ -10,6 +10,30 @@ import { fileURLToPath } from 'node:url';
 
 export const casesFolder = join(dirname(fileURLToPath(import.meta.url)), 'cases');
 
+/**
+ * What `case.json` says of a case: its kind, and what it protects. Both are required. The runner
+ * in Rust refuses the same cases with the same words.
+ */
+function describe(folder, name) {
+  let text;
+  try {
+    text = readFileSync(join(folder, name, 'case.json'), 'utf8');
+  } catch {
+    throw new Error(`case ${name}: there is no case.json`);
+  }
+  let described;
+  try {
+    described = JSON.parse(text);
+  } catch {
+    throw new Error(`case ${name}: case.json is not JSON`);
+  }
+  if (typeof described?.kind !== 'string') throw new Error(`case ${name}: case.json names no kind`);
+  if (typeof described.protects !== 'string' || described.protects.trim() === '') {
+    throw new Error(`case ${name}: case.json does not say what the case protects`);
+  }
+  return described;
+}
+
 /** Every case in a folder, by name: its kind, its input and the bytes that must result. */
 export function readCases(folder = casesFolder) {
   return readdirSync(folder, { withFileTypes: true })
@@ -23,8 +47,7 @@ export function readCases(folder = casesFolder) {
         if (matching.length !== 1) throw new Error(`case ${name}: expected one file named ${stem}.*`);
         return readFileSync(join(folder, name, matching[0]));
       };
-      const { kind } = JSON.parse(readFileSync(join(folder, name, 'case.json'), 'utf8'));
-      if (typeof kind !== 'string') throw new Error(`case ${name}: case.json names no kind`);
+      const { kind } = describe(folder, name);
       return { name, kind, input: one('input'), expected: one('expected') };
     });
 }
