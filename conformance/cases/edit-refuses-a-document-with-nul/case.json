@@ -1,0 +1,4 @@
+{
+  "kind": "edit",
+  "protects": "T9 and the code not_a_text_document: text with a NUL in it is no document"
+}

@@ -1,0 +1,4 @@
+{
+  "kind": "edit",
+  "protects": "The code position_inside_a_character: a position between the two units of an emoji is refused"
+}

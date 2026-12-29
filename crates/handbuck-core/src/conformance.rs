@@ -29,13 +29,14 @@ pub enum Failure {
     },
 }
 
-/// The kinds of case the core answers. The kinds for rendering and for edits come in P01.
+/// The kinds of case the core answers.
 pub fn produce(kind: &str, input: &[u8]) -> Option<Vec<u8>> {
     match kind {
         "request" => {
             let request = String::from_utf8_lossy(input);
             Some(crate::bridge::handle_json(&request).into_bytes())
         }
+        "edit" => Some(crate::document::run_edit_case(input)),
         _ => None,
     }
 }
@@ -117,6 +118,41 @@ mod tests {
                 kind: "lower".into()
             }]
         );
+    }
+
+    /// Protects the kind "edit": the core applies the operations of a case to its document and
+    /// gives the bytes, or says which operation it refused and why.
+    #[test]
+    fn the_core_answers_edit_cases() {
+        let edit = |input: &str| {
+            String::from_utf8(produce("edit", input.as_bytes()).expect("the kind is known"))
+                .expect("text")
+        };
+        let operation = r#"{"start":1,"end":2,"text":"B","author":"you","revision":0}"#;
+        assert_eq!(
+            edit(&format!(
+                r#"{{"document":"abc","operations":[{operation}]}}"#
+            )),
+            "aBc"
+        );
+        assert_eq!(
+            edit(&format!(
+                r#"{{"document":"abc","operations":[{operation},{operation}]}}"#
+            )),
+            "refused 1 operation_overlaps_a_later_change"
+        );
+        assert_eq!(
+            edit(
+                r#"{"document":"abc","operations":[{"start":1,"end":9,"text":"","author":"you","revision":0}]}"#
+            ),
+            "refused 0 position_out_of_range"
+        );
+        assert_eq!(
+            edit(r#"{"document":"a\u0000","operations":[]}"#),
+            "refused document not_a_text_document"
+        );
+        assert_eq!(edit(r#"{"document":"abc"}"#), "bad_case");
+        assert_eq!(edit("not JSON"), "bad_case");
     }
 
     /// Protects the kind "request": the core answers a request as the `Bridge` would.

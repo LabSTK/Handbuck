@@ -1,0 +1,26 @@
+{
+  "document": "one two three\n",
+  "operations": [
+    {
+      "start": 0,
+      "end": 0,
+      "text": "\ud83e\udd8c",
+      "author": "you",
+      "revision": 0
+    },
+    {
+      "start": 8,
+      "end": 13,
+      "text": "3",
+      "author": "outside",
+      "revision": 0
+    },
+    {
+      "start": 4,
+      "end": 7,
+      "text": "2",
+      "author": "you",
+      "revision": 0
+    }
+  ]
+}

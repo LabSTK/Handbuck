@@ -23,9 +23,14 @@ and an editor must not add a line ending to a file that has none.
 | Kind | Input | Expected |
 |---|---|---|
 | `request` | One request of the `Bridge`, as it would be sent ([bridge.md](bridge.md)) | The response, as the core writes it: JSON on one line, with no line ending |
+| `edit` | A document and operations, as JSON: `{ "document": "…", "operations": [{ "start", "end", "text", "author", "revision" }] }`, with positions in UTF-16 code units ([document-model.md](document-model.md), "Edit cases") | The document's bytes after every operation, exactly: a byte-order mark, the line endings and a missing last line ending are part of what is compared. Or `refused N CODE` for the first operation that is refused, `refused document CODE`, or `bad_case`, each with no line ending |
 
-The kinds for rendering (a document, and the HTML it must give) and for edits (a document, an
-operation, and the bytes that must result) are added by the phase that builds the document model.
+The kind for rendering (a document, and the HTML it must give) is added by the phase that builds
+the renderer.
+
+The document of an edit case is written inside JSON so that the case stays one input file. A
+`\r\n`, a byte-order mark (`\ufeff`) and an emoji are then visible in the file and cannot be
+changed by an editor that saves it.
 
 A kind the core does not know is a failure. It is never skipped.
 

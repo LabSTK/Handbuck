@@ -1,0 +1,12 @@
+{
+  "document": "abc",
+  "operations": [
+    {
+      "start": 0,
+      "end": 1,
+      "text": "x",
+      "author": "an agent",
+      "revision": 0
+    }
+  ]
+}

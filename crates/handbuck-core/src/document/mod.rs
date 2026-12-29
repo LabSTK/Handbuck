@@ -3,6 +3,7 @@
 //! `docs/spec/document-model.md`. All of it is pure: no file, no window, no clock.
 
 mod blocks;
+mod case;
 mod compare;
 mod difference;
 mod merge;
@@ -12,6 +13,7 @@ mod positions;
 mod text;
 
 pub use blocks::{Block, BlockKind, Fingerprint, Parsed, parse};
+pub use case::run_edit_case;
 pub use compare::{Answer, BlockKey, Compared, Comparison, Held, NewKeys, compare, hold};
 pub use difference::difference;
 pub use merge::{Conflict, Merged, merge};

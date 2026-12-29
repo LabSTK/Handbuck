@@ -1,0 +1,12 @@
+{
+  "document": "one \ud83e\udd8c two\n",
+  "operations": [
+    {
+      "start": 7,
+      "end": 10,
+      "text": "2",
+      "author": "you",
+      "revision": 0
+    }
+  ]
+}

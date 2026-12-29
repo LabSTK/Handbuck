@@ -1,0 +1,4 @@
+{
+  "kind": "edit",
+  "protects": "T2: an operation changes the bytes of its range and no other, in a file with Windows line endings"
+}

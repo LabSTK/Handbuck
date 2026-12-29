@@ -1,0 +1,12 @@
+{
+  "document": "a\r\nb\nc\rd\r\n",
+  "operations": [
+    {
+      "start": 3,
+      "end": 4,
+      "text": "B",
+      "author": "you",
+      "revision": 0
+    }
+  ]
+}

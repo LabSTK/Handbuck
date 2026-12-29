@@ -1,0 +1,12 @@
+{
+  "document": "abc",
+  "operations": [
+    {
+      "start": 1,
+      "end": 4,
+      "text": "x",
+      "author": "you",
+      "revision": 0
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+{
+  "kind": "edit",
+  "protects": "T1: mixed line endings outside the range are kept as they are"
+}

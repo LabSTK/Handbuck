@@ -1,0 +1,19 @@
+{
+  "document": "one two three\n",
+  "operations": [
+    {
+      "start": 0,
+      "end": 7,
+      "text": "1 2",
+      "author": "you",
+      "revision": 0
+    },
+    {
+      "start": 4,
+      "end": 9,
+      "text": "x",
+      "author": "you",
+      "revision": 0
+    }
+  ]
+}

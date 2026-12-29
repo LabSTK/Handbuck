@@ -1,0 +1,4 @@
+{
+  "kind": "edit",
+  "protects": "The form of an edit case: an input with a field the core does not know is not run as something else"
+}

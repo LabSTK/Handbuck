@@ -1,0 +1,4 @@
+{
+  "kind": "edit",
+  "protects": "The code operation_overlaps_a_later_change: a late operation that shares a byte with a later change is refused"
+}

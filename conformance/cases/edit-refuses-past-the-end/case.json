@@ -1,0 +1,4 @@
+{
+  "kind": "edit",
+  "protects": "The code position_out_of_range: a range past the end of the text is refused"
+}

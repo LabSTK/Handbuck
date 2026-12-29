@@ -1,0 +1,12 @@
+{
+  "document": "# Title\n\nfirst paragraph\n\nsecond paragraph\n",
+  "operations": [
+    {
+      "start": 14,
+      "end": 32,
+      "text": "",
+      "author": "you",
+      "revision": 0
+    }
+  ]
+}

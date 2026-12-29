@@ -1,0 +1,12 @@
+{
+  "document": "\ufeffone\ntwo",
+  "operations": [
+    {
+      "start": 1,
+      "end": 4,
+      "text": "1",
+      "author": "you",
+      "revision": 0
+    }
+  ]
+}

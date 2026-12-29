@@ -1,0 +1,4 @@
+{
+  "kind": "edit",
+  "protects": "T1: a byte-order mark and a last line without an ending are kept by an operation elsewhere"
+}
