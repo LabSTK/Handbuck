@@ -343,11 +343,18 @@ text and a list of conflicts.
 The base is seen as its **regions**, in order: its gaps and its top-level blocks in turn,
 starting and ending with a gap.
 
-1. The difference from the base to each side is taken.
-2. Each replacement **claims** regions. One with a range that is not empty claims every region it
-   shares a byte with, and every region between those. An insertion claims the block it lies
-   strictly inside; at the first byte of a block, at the end of a block, or in a gap, it claims
-   that gap and no block.
+1. The difference from the base to each side is taken **by whole lines**: as the difference
+   above without its last step, the narrowing. Each replacement then replaces whole lines of the
+   base, or stands between two lines, and what it puts in is whole lines.
+2. Each replacement **claims** regions.
+   - One that replaces lines claims every region those lines share a byte with, and every region
+     between those.
+   - One that stands between two lines of a block claims that block.
+   - One that stands at the edge of a block or in a gap claims that gap and no block, unless its
+     lines would run into a block. Right after a block, with a first line that is not blank, it
+     claims that block instead. Right before a block, with a last line that is not blank or has
+     no line ending, it claims that block instead. Where both hold it claims both blocks and
+     the gap between them.
 3. Replacements that claim a region in common belong together, and so does every replacement
    that claims a region in common with one of those. Each such set is a **group**.
 4. A group with replacements of one side only is applied.
@@ -363,6 +370,10 @@ that block only, and the merged text keeps the outside change until a person cho
 that are equal merge to that text with no conflict. A side that is equal to the base merges to
 the other side. A conflict covers every region its group claimed, which is more than one block
 when a replacement ran across several.
+
+A new paragraph with a blank line between it and its neighbours claims no block, so it does
+not conflict with a change to a neighbour. A line put directly above or below a paragraph
+becomes part of that paragraph, so it is a change to it.
 
 **Two insertions into the same gap are a conflict when they differ**, also when each is a new
 paragraph of its own: the model does not guess the order of two new blocks.

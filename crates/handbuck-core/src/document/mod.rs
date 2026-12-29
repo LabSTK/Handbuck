@@ -5,6 +5,7 @@
 mod blocks;
 mod compare;
 mod difference;
+mod merge;
 mod operation;
 mod order;
 mod positions;
@@ -13,6 +14,7 @@ mod text;
 pub use blocks::{Block, BlockKind, Fingerprint, Parsed, parse};
 pub use compare::{Answer, BlockKey, Compared, Comparison, Held, NewKeys, compare, hold};
 pub use difference::difference;
+pub use merge::{Conflict, Merged, merge};
 pub use operation::{
     Applied, Author, Change, Operation, OperationError, OperationInUnits, Replacement, moved_over,
 };

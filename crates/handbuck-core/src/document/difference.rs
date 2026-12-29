@@ -114,20 +114,30 @@ fn common_end(old: &str, new: &str) -> usize {
     common
 }
 
-/// The replacements that turn `old` into `new`: in ascending order, not overlapping or
-/// touching, between characters. Applied to `old` they give `new`, byte for byte.
-pub fn difference(old: &str, new: &str) -> Vec<Replacement> {
+/// The difference by whole lines, before any replacement is narrowed: each replaces a stretch
+/// of lines of `old`, or stands between two lines, and its text is whole lines of `new`.
+pub(crate) fn difference_by_lines(old: &str, new: &str) -> Vec<Replacement> {
     if old == new {
         return Vec::new();
     }
     let (old_lines, new_lines) = (Lines::of(old), Lines::of(new));
     stretches_that_differ(&old_lines.lines, &new_lines.lines)
         .into_iter()
-        .filter_map(|(in_old, in_new)| {
-            let range = old_lines.starts[in_old.start]..old_lines.starts[in_old.end];
-            let text = &new[new_lines.starts[in_new.start]..new_lines.starts[in_new.end]];
+        .map(|(in_old, in_new)| Replacement {
+            range: old_lines.starts[in_old.start]..old_lines.starts[in_old.end],
+            text: new[new_lines.starts[in_new.start]..new_lines.starts[in_new.end]].to_string(),
+        })
+        .collect()
+}
+
+/// The replacements that turn `old` into `new`: in ascending order, not overlapping or
+/// touching, between characters. Applied to `old` they give `new`, byte for byte.
+pub fn difference(old: &str, new: &str) -> Vec<Replacement> {
+    difference_by_lines(old, new)
+        .into_iter()
+        .filter_map(|Replacement { range, text }| {
             // 5. Narrowed by what is in common at the start, then at the end of what is left.
-            let start = common_start(&old[range.clone()], text);
+            let start = common_start(&old[range.clone()], &text);
             let end = common_end(&old[range.start + start..range.end], &text[start..]);
             let range = range.start + start..range.end - end;
             let text = &text[start..text.len() - end];
