@@ -342,6 +342,11 @@ mod tests {
         }
     }
 
+    /// A range that ends before it starts.
+    fn backwards(start: usize, end: usize) -> Range<usize> {
+        Range { start, end }
+    }
+
     fn operation(range: Range<usize>, text: &str, revision: u64) -> Operation {
         Operation {
             replacement: replace(range, text),
@@ -444,7 +449,7 @@ mod tests {
         let text = "a🦌b";
         let refusals = [
             (operation(0..1, "x", 1), "revision_unknown"),
-            (operation(3..2, "x", 0), "position_out_of_range"),
+            (operation(backwards(3, 2), "x", 0), "position_out_of_range"),
             (operation(0..7, "x", 0), "position_out_of_range"),
             (operation(7..7, "x", 0), "position_out_of_range"),
             (operation(2..5, "x", 0), "position_inside_a_character"),
@@ -473,7 +478,7 @@ mod tests {
             "revision_unknown"
         );
         assert_eq!(
-            code(&mut document, operation(999..1, "\0", 0)),
+            code(&mut document, operation(backwards(999, 1), "\0", 0)),
             "position_out_of_range"
         );
         assert_eq!(

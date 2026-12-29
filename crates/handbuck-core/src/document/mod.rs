@@ -3,11 +3,14 @@
 //! `docs/spec/document-model.md`. All of it is pure: no file, no window, no clock.
 
 mod blocks;
+mod compare;
 mod operation;
+mod order;
 mod positions;
 mod text;
 
 pub use blocks::{Block, BlockKind, Fingerprint, Parsed, parse};
+pub use compare::{Answer, BlockKey, Compared, Comparison, Held, NewKeys, compare, hold};
 pub use operation::{
     Applied, Author, Change, Operation, OperationError, OperationInUnits, Replacement, moved_over,
 };
