@@ -3,10 +3,14 @@
 //! `docs/spec/document-model.md`. All of it is pure: no file, no window, no clock.
 
 mod blocks;
+mod operation;
 mod positions;
 mod text;
 
 pub use blocks::{Block, BlockKind, Fingerprint, Parsed, parse};
+pub use operation::{
+    Applied, Author, Change, Operation, OperationError, OperationInUnits, Replacement, moved_over,
+};
 pub use positions::{LineColumn, PositionError, Positions, units_in};
 pub use text::{Document, DocumentError, Found, LineEnding, found_in};
 

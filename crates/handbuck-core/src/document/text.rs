@@ -1,7 +1,10 @@
 //! A document: its text, its revision, and what was found in the text. See "The text" in
 //! `docs/spec/document-model.md`.
 
+use std::collections::VecDeque;
+
 use super::SIZE_LIMIT;
+use super::operation::Applied;
 use super::positions::after_line_ending;
 
 /// The byte-order mark, which a text may start with.
@@ -75,8 +78,10 @@ pub fn found_in(text: &str) -> Found {
 /// A document: its text, held once, and its revision.
 #[derive(Debug)]
 pub struct Document {
-    text: String,
-    revision: u64,
+    pub(super) text: String,
+    pub(super) revision: u64,
+    /// Where the last operations were applied, in bytes and in UTF-16 code units, oldest first.
+    pub(super) remembered: VecDeque<(Applied, Applied)>,
 }
 
 impl Document {
@@ -93,7 +98,11 @@ impl Document {
         if text.as_bytes().contains(&0) {
             return Err(DocumentError::NotText);
         }
-        Ok(Self { text, revision: 0 })
+        Ok(Self {
+            text,
+            revision: 0,
+            remembered: VecDeque::new(),
+        })
     }
 
     pub fn text(&self) -> &str {
