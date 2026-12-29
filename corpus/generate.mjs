@@ -6,12 +6,14 @@
 //   document.md        2,007 lines: every kind of block the generator knows
 //   document-20k.md    20,004 lines, about 2 MB: the large document of the speed budgets
 //   project/           245 documents in folders: a small project
+//   variants/          every document above again, once for each variant of corpus/variants.mjs
 //
 // P03 adds a project of 100,000 files.
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { variants } from './variants.mjs';
 
 const SEED = 20261203;
 
@@ -173,7 +175,7 @@ export function generate() {
 
 export function writeCorpus(folder) {
   rmSync(folder, { recursive: true, force: true });
-  const files = generate();
+  const files = [...generate(), ...variants()];
   for (const [path, content] of files) {
     const file = join(folder, ...path.split('/'));
     mkdirSync(dirname(file), { recursive: true });

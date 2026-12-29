@@ -8,7 +8,8 @@ anyone's work**: this repository is public.
 | Generated documents | `corpus/generated/`, made by `node corpus/generate.mjs` | No. They are the same in every run, so they are made when needed |
 | Real documents from public repositories, at pinned commits | `corpus/fetched/`, from P02 | No. Fetched by an explicit command, never by a check |
 | The examples of the CommonMark and GitHub specifications | here, from P02, with their licences in `NOTICE` | Yes |
-| Hostile files | made by a script, from P01 | No |
+| Variants of the generated documents | `corpus/generated/variants/`, made by the same command from `corpus/variants.mjs` | No. They are the same in every run too |
+| Hostile documents | made inside the tests that need them (`crates/handbuck-core/tests/`) | No |
 
 ## Generated documents
 
@@ -24,6 +25,25 @@ compared with an earlier one. A change to the generator that changes one byte fa
 hash is then changed on purpose, and the numbers measured before are no longer comparable.
 
 A document is named with `/` between the parts of its path on every system.
+
+## Variants
+
+Every generated document again, once for each of these, in `variants/<variant>/`. They are what
+the tests of the document model run on, because the 245 documents of the project are one heading
+and one paragraph each.
+
+| Variant | What is different |
+|---|---|
+| `crlf` | Every line ends with `\r\n` |
+| `mixed-endings` | Every third line ends with `\r\n`, the others with `\n` |
+| `byte-order-mark` | The text starts with a byte-order mark |
+| `no-last-ending` | The last line has no line ending |
+| `tabs` | Nested list items and lines of code are indented with tabs |
+| `emoji` | An emoji and a letter built from two characters in every line that has a word, so in every kind of block |
+| `footnotes` | Footnotes: defined under their paragraph, at the end, over two lines, used without a definition, defined without a use |
+| `link-definitions` | Every link is a reference, with its definition at the end or under the first heading |
+
+`corpus/variants.test.mjs` pins their bytes by a hash, as for the documents they are made from.
 
 ## Git must not touch the bytes
 
