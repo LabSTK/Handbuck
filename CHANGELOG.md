@@ -4,6 +4,33 @@ Every version of Handbuck, newest first. A `0.x` version promises nothing: a for
 command may change between any two of them. The documents themselves are plain Markdown and are
 never at risk from that.
 
+## 0.1.2 — 2026-12-29
+
+The document model, inside the core. No document is opened yet: there is still nothing new to see
+in the window.
+
+- A document is its text, byte for byte: line endings, a byte-order mark and the ending of the last
+  line are never changed. An empty file is a document. More than 50 MB, text that is not UTF-8, and
+  text with a NUL in it are not (`docs/spec/document-model.md`).
+- The text is parsed into blocks that know where they sit in it. The top-level blocks and the gaps
+  between them are the text again, for every text. What is nested deeper than 100 levels is shown
+  as its source and the document opens all the same.
+- Every change is an operation: replace this range with this text. An operation may run across
+  several blocks. It can be undone, and one that arrives late is moved over what was applied in
+  between, or refused.
+- Positions are converted between bytes, UTF-16 code units, and line with column.
+- Two lists of blocks are compared, with a key for each block that survives while its content or
+  its place stays. A block is reported as changed when a link definition or a footnote it uses
+  changed.
+- The difference between two texts, as replacements, and a three-way merge with a conflict for the
+  blocks that both sides changed. The merged text keeps the outside change.
+- Conformance cases of the kind `edit`, which the native core and the WebAssembly core both pass.
+- The corpus has eight variants of every generated document: Windows and mixed line endings, a
+  byte-order mark, no ending on the last line, tabs, emoji, footnotes, link definitions.
+- The benchmarks time the core by itself: parsing, and a keystroke followed by parsing again and
+  comparing (`docs/speed.md`).
+- New dependency of the core: `pulldown-cmark` 0.13.6, the Markdown parser.
+
 ## 0.1.1 — 2026-12-27
 
 The fixes from the review of 0.1.0. No document is read yet.

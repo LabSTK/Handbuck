@@ -1,8 +1,9 @@
 # Handbuck
 
 **Nothing here is usable yet.** This repository holds the foundation of an app that is still being
-built: a window that shows a version number, and the checks every later step is held to. It cannot
-open a document.
+built: a window that shows a version number, the model of a document inside the core
+([docs/spec/document-model.md](docs/spec/document-model.md)), and the checks every later step is
+held to. It cannot open a document.
 
 ## What Handbuck is going to be
 
@@ -59,7 +60,7 @@ cargo xtask build
 | `cargo xtask slow-check` | Everything in `check`, then it builds the app and the page, drives both and measures them. **It opens windows on the screen** |
 | `cargo xtask build` | Builds the debug build of the desktop app and of the browser version into `dist/debug/` |
 | `cargo xtask build --release` | Builds the release build into `dist/release/`, and checks it |
-| `cargo xtask benchmark` | Measures what is in `dist/debug/`. It opens windows too |
+| `cargo xtask benchmark` | Measures the core by itself and what is in `dist/debug/`. It opens windows too |
 
 So far the desktop app is built on macOS only.
 
