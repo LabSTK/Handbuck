@@ -1,7 +1,7 @@
 //! Parsing a text into blocks that know where they sit in it. See "Blocks" in
 //! `docs/spec/document-model.md`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 use pulldown_cmark::{BrokenLink, Event, LinkType, Options, Parser, Tag, TagEnd};
@@ -316,8 +316,9 @@ pub fn parse(text: &str) -> Parsed {
     let mut open: Vec<Block> = Vec::new();
     // While a block that is too deep is open: how many tags are open inside it, itself counted.
     let mut too_deep = 0usize;
-    let mut footnotes_defined: Vec<String> = Vec::new();
-    let mut footnotes_in_order: Vec<String> = Vec::new();
+    let mut footnotes_defined: BTreeSet<String> = BTreeSet::new();
+    // Each footnote that is referred to, with its place in the order of first use.
+    let mut footnotes_in_order: BTreeMap<String, usize> = BTreeMap::new();
     let close = |block: Block, open: &mut Vec<Block>, top: &mut Vec<Block>| match open.last_mut() {
         Some(parent) => parent.blocks.push(block),
         None => top.push(block),
@@ -335,7 +336,7 @@ pub fn parse(text: &str) -> Parsed {
         match event {
             Event::Start(tag) => {
                 if let Tag::FootnoteDefinition(label) = &tag {
-                    footnotes_defined.push(name_of(label));
+                    footnotes_defined.insert(name_of(label));
                 }
                 if let Tag::Link { link_type, id, .. } | Tag::Image { link_type, id, .. } = &tag
                     && !matches!(
@@ -379,10 +380,8 @@ pub fn parse(text: &str) -> Parsed {
                 close(block, &mut open, &mut top);
             }
             Event::FootnoteReference(label) => {
-                let name = name_of(&label);
-                if !footnotes_in_order.contains(&name) {
-                    footnotes_in_order.push(name);
-                }
+                let number = footnotes_in_order.len();
+                footnotes_in_order.entry(name_of(&label)).or_insert(number);
             }
             _ => {}
         }
@@ -390,10 +389,11 @@ pub fn parse(text: &str) -> Parsed {
     link_uses.append(&mut unknown_links);
 
     // Link definitions at the top level are blocks. The parser reports them apart.
+    let reported = top.len();
     for range in definition_ranges {
-        let inside_a_block = top
-            .iter()
-            .any(|block| block.range.start <= range.start && range.start < block.range.end);
+        // The blocks of the parser are in the order of the text.
+        let before = top[..reported].partition_point(|block| block.range.start <= range.start);
+        let inside_a_block = before > 0 && range.start < top[before - 1].range.end;
         if !inside_a_block {
             top.push(Block {
                 kind: BlockKind::LinkDefinition,
@@ -469,9 +469,11 @@ pub fn parse(text: &str) -> Parsed {
             footnotes.dedup();
             for name in footnotes {
                 hasher.part(name.as_bytes());
-                let number = footnotes_in_order.iter().position(|used| *used == name);
-                match (footnotes_defined.contains(&name), number) {
-                    (true, Some(number)) => hasher.part(&(number as u64).to_le_bytes()),
+                match (
+                    footnotes_defined.contains(&name),
+                    footnotes_in_order.get(&name),
+                ) {
+                    (true, Some(number)) => hasher.part(&(*number as u64).to_le_bytes()),
                     (true, None) => hasher.part(b"defined and not used"),
                     (false, _) => hasher.part(b"no definition"),
                 }

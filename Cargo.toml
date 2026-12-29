@@ -24,6 +24,17 @@ dbg_macro = "deny"
 todo = "deny"
 unwrap_used = "deny"
 
+# The tests of the core run over megabytes of text, so the core and its parser are optimised
+# in test builds too. Overflow checks and assertions stay on.
+[profile.test.package.handbuck-core]
+opt-level = 2
+
+[profile.test.package.pulldown-cmark]
+opt-level = 2
+
+[profile.test.package.memchr]
+opt-level = 2
+
 # The desktop app and the command.
 [profile.release]
 opt-level = 3
