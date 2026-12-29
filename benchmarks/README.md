@@ -30,10 +30,12 @@ less often by the system, which distorts the steps.
 ## What is measured
 
 Every step is in milliseconds. For the app, since the harness started the program; for the page,
-since the browser started to load it.
+since the browser started to load it; for the core, the time one call took.
 
 | Measure | What it is |
 |---|---|
+| `core.parse.document`, `core.parse.document-20k` | The core by itself parses the generated document of 2,007 lines, and the one of 20,004 lines, into blocks |
+| `core.edit.document`, `core.edit.document-20k` | One keystroke in the middle of that document, in the core by itself: the operation, parsing the whole document again, and comparing the new list of blocks with the old one |
 | `app.main` | The first line of the program's own code |
 | `app.setup` | Tauri has started and hands over to the shell |
 | `app.window` | The window, with its web view, is made: the call that makes it has returned. It is the number set against the budget "window on screen"; when the first picture is drawn is not measured (`docs/speed.md`) |
@@ -46,6 +48,12 @@ since the browser started to load it.
 | `page.repeat-visit.version` | The same with everything cached |
 | `page.download.bytes` | What a first visit downloads until everything is on screen, compressed as a web server would. The page's icon is not in it: the browser fetches it by itself, at a moment of its own. It is in the two measures below |
 | `page.files.bytes`, `page.files.compressed.bytes` | Every file of the page, as it is and compressed |
+
+The measures of the core are taken by a program of its own, `crates/handbuck-core/examples/measure.rs`,
+which the harness compiles as the core is compiled for the desktop app and runs on the generated
+corpus: fifty runs of each, after one that is left out. It opens no window. It also says, without
+recording it, how long the operation alone took. **The core as WebAssembly is not timed**: that
+needs a way into the page's core that only measures, and the page has none.
 
 Each start is a warm start. A cold start needs a restart of the machine and is measured only when
 the owner asks. The first launch of the app after a build is left out: it pays for things no later

@@ -1,5 +1,5 @@
-// Measures what `cargo xtask build` left in `dist/debug/`: the desktop app and the browser
-// version, in the debug build, which alone can report its steps.
+// Measures the core by itself, and what `cargo xtask build` left in `dist/debug/`: the desktop
+// app and the browser version, in the debug build, which alone can report its steps.
 //
 //   cargo xtask benchmark                      measure, and compare with the budgets and with the
 //                                              lowest number recorded for each step on this machine
@@ -18,8 +18,10 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { brotliCompressSync, constants as zlib } from 'node:zlib';
+import { writeCorpus } from '../corpus/generate.mjs';
 import { launchChrome, loadPage, TWENTY_MEGABITS } from './harness/chrome.mjs';
 import { conclude } from './harness/conclude.mjs';
+import { readCoreReport } from './harness/core.mjs';
 import { filesUnder } from './harness/files.mjs';
 import { summarise } from './harness/numbers.mjs';
 import { readOptions } from './harness/options.mjs';
@@ -147,12 +149,42 @@ async function measurePage() {
   }
 }
 
+/**
+ * The core by itself, on the generated documents: parsing, and one keystroke followed by parsing
+ * again and comparing. It is timed by a program of its own, compiled as the core is for the
+ * desktop app. No window is opened for it.
+ */
+function measureCore() {
+  const corpus = join(root, 'corpus', 'generated');
+  writeCorpus(corpus);
+  const documents = ['document', 'document-20k'].map((name) => `${name}=${join(corpus, `${name}.md`)}`);
+  const output = execFileSync(
+    process.env.CARGO ?? 'cargo',
+    [
+      'run',
+      '--release',
+      '--locked',
+      '--quiet',
+      '--package',
+      'handbuck-core',
+      '--example',
+      'measure',
+      '--',
+      ...documents,
+    ],
+    { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
+  );
+  return readCoreReport(output);
+}
+
 async function measure() {
+  console.log('the core, on the generated documents');
+  const core = measureCore();
   console.log(`the desktop app, ${APP_LAUNCHES} launches`);
   const app = await measureApp();
   console.log(`the page in Chrome, ${PAGE_VISITS} visits of each kind`);
   const page = await measurePage();
-  return { ...app, ...page };
+  return { ...core, ...app, ...page };
 }
 
 function commit() {

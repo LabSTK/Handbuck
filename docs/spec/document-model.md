@@ -300,8 +300,9 @@ text, `removed` ones are dropped. The page needs new content for `changed` and `
 only.
 
 Between two comparisons a block is held as its key and a **fingerprint** of what makes it the
-same: 128 bits, made by two runs of the FNV-1a function with two fixed starting values over its
-kind, its bytes and what its names stand for. Nothing in it is random, so both builds of the core
+same: 128 bits, made by two hashes that each multiply and mix eight bytes at a time with
+fixed constants of their own, over its kind, its bytes and what its names stand for.
+Nothing in it is random, so both builds of the core
 and every run agree. The text is not held a second time. Two different blocks with one
 fingerprint would be taken for the same, and the page would go on showing the older one; no byte
 of the document is at risk from that.

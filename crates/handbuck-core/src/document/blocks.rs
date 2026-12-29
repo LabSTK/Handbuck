@@ -161,30 +161,41 @@ fn name_of(label: &str) -> String {
         .to_lowercase()
 }
 
-/// The FNV-1a function, run twice at once with two starting values.
+/// Makes fingerprints: two hashes at once, eight bytes at a time, each a multiply and a mix
+/// with its own constants. Nothing in it is random or depends on the machine, so both builds
+/// of the core and every run agree.
 struct Hasher(u64, u64);
 
 impl Hasher {
-    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    const FIRST: u64 = 0x9e37_79b9_7f4a_7c15;
+    const SECOND: u64 = 0xc2b2_ae3d_27d4_eb4f;
 
     fn new() -> Self {
         Self(0xcbf2_9ce4_8422_2325, 0x6c62_272e_07bb_0142)
     }
 
-    fn bytes(&mut self, bytes: &[u8]) {
-        for byte in bytes {
-            self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(Self::PRIME);
-            self.1 = (self.1 ^ u64::from(*byte)).wrapping_mul(Self::PRIME);
-        }
+    fn word(&mut self, word: u64) {
+        self.0 = (self.0 ^ word).wrapping_mul(Self::FIRST);
+        self.0 ^= self.0 >> 29;
+        self.1 = (self.1.rotate_left(23) ^ word).wrapping_mul(Self::SECOND);
+        self.1 ^= self.1 >> 31;
     }
 
     /// One part of what is hashed, with its length, so that two parts cannot run into each other.
     fn part(&mut self, bytes: &[u8]) {
-        self.bytes(&(bytes.len() as u64).to_le_bytes());
-        self.bytes(bytes);
+        self.word(bytes.len() as u64);
+        let (words, rest) = bytes.as_chunks::<8>();
+        for word in words {
+            self.word(u64::from_le_bytes(*word));
+        }
+        let mut last = [0; 8];
+        last[..rest.len()].copy_from_slice(rest);
+        self.word(u64::from_le_bytes(last));
     }
 
-    fn finish(self) -> Fingerprint {
+    fn finish(mut self) -> Fingerprint {
+        self.word(0x1234_5678_9abc_def1);
+        self.word(0);
         Fingerprint(self.0, self.1)
     }
 }

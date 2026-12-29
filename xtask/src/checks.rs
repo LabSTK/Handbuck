@@ -135,6 +135,15 @@ fn check_steps(steps: &mut Steps, speed: Speed) -> Outcome {
             &["--package", "handbuck-app"],
         )
     })?;
+    if speed == Speed::Slow {
+        // The slow tests of the core run over the whole corpus, which is made and not stored.
+        steps.step("the corpus is generated", || {
+            run(
+                "node corpus/generate.mjs",
+                node().arg(path(["corpus", "generate.mjs"])),
+            )
+        })?;
+    }
     steps.step("Rust tests, with conformance on the native core", || {
         let mut command = cargo();
         command.args(test_arguments(speed));
