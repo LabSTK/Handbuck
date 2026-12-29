@@ -95,7 +95,7 @@ those of the Markdown profile. A byte-order mark is not given to the parser.
 | `footnote_definition` | `[^name]: …` | Yes |
 | `link_definition` | `[name]: address`, where it is the definition the parser uses for that name | No |
 | `source` | Text the parser gave no block for. It is shown as its source | No |
-| `too_deep` | What lies deeper than the nesting limit (below). It is shown as its source and carries the code `nesting_too_deep` with the limit | No |
+| `too_deep` | What lies deeper than the nesting limit (below). It is shown as its source and carries the code `nesting_too_deep` | No |
 
 Text inside a block (emphasis, links, code spans) is not a block. The profile's specification says
 how a block is shown.
@@ -387,7 +387,7 @@ crosses the `Bridge`.
 | Limit | Value | Beyond it | Code |
 |---|---|---|---|
 | Size of a document | 50 MB | It is not made; an operation that would pass the limit is refused | `document_too_large`, with the size and the limit |
-| Nesting | 100 levels | The document opens; what is deeper is one `too_deep` block | `nesting_too_deep`, on that block, with the limit |
+| Nesting | 100 levels | The document opens; what is deeper is one `too_deep` block | `nesting_too_deep`, on that block. The limit is a constant of the core |
 | Encoding | UTF-8, without NUL | It is not made | `not_a_text_document` |
 | Operations remembered for moving | 1,024 | An older operation is refused | `revision_too_old` |
 

@@ -54,6 +54,13 @@ pub fn check_blocks(text: &str) -> usize {
     assert_eq!(parsed.fingerprints.len(), parsed.blocks.len());
     let gaps = parsed.gaps(text.len());
     assert_eq!(gaps.len(), parsed.blocks.len() + 1);
+    // A byte-order mark is in the first gap and never in a block.
+    if text.starts_with('\u{feff}') {
+        assert!(
+            gaps[0].end >= '\u{feff}'.len_utf8(),
+            "the byte-order mark is in a block"
+        );
+    }
     let mut together = String::with_capacity(text.len());
     for (at, gap) in gaps.iter().enumerate() {
         assert!(gap.start <= gap.end, "the gap {gap:?} is backwards");
