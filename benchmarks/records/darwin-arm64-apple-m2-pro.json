@@ -200,5 +200,144 @@
       "page.files.bytes": 118100,
       "page.files.compressed.bytes": 48022
     }
+  },
+  {
+    "date": "2026-12-29",
+    "version": "0.1.2",
+    "commit": "ae0c37b with changes",
+    "measures": {
+      "core.parse.document": {
+        "runs": 50,
+        "median": 0.7,
+        "min": 0.7,
+        "max": 1.1,
+        "spread": 0.3,
+        "left_out": 5
+      },
+      "core.edit.document": {
+        "runs": 50,
+        "median": 0.7,
+        "min": 0.7,
+        "max": 0.8,
+        "spread": 0,
+        "left_out": 5
+      },
+      "core.parse.document-20k": {
+        "runs": 50,
+        "median": 7.4,
+        "min": 7.1,
+        "max": 7.9,
+        "spread": 0.3,
+        "left_out": 5
+      },
+      "core.edit.document-20k": {
+        "runs": 50,
+        "median": 8.3,
+        "min": 7.7,
+        "max": 9.1,
+        "spread": 0.8,
+        "left_out": 5
+      },
+      "app.main": {
+        "runs": 20,
+        "median": 6.4,
+        "min": 5.4,
+        "max": 7.2,
+        "spread": 1.2,
+        "left_out": 2
+      },
+      "app.setup": {
+        "runs": 20,
+        "median": 123.5,
+        "min": 117.8,
+        "max": 167.2,
+        "spread": 15.3,
+        "left_out": 2
+      },
+      "app.window": {
+        "runs": 20,
+        "median": 229.8,
+        "min": 221.9,
+        "max": 274.6,
+        "spread": 19.3,
+        "left_out": 2
+      },
+      "app.script": {
+        "runs": 20,
+        "median": 363.5,
+        "min": 351,
+        "max": 410,
+        "spread": 25,
+        "left_out": 2
+      },
+      "app.shell": {
+        "runs": 20,
+        "median": 419.5,
+        "min": 401,
+        "max": 453,
+        "spread": 26,
+        "left_out": 2
+      },
+      "app.version": {
+        "runs": 20,
+        "median": 452.5,
+        "min": 435,
+        "max": 487,
+        "spread": 26,
+        "left_out": 2
+      },
+      "app.bytes": 3772447,
+      "page.first-visit.script": {
+        "runs": 10,
+        "median": 13.3,
+        "min": 10.2,
+        "max": 14,
+        "spread": 0.8,
+        "left_out": 1
+      },
+      "page.first-visit.shell": {
+        "runs": 10,
+        "median": 34.2,
+        "min": 28.5,
+        "max": 43.6,
+        "spread": 6.5,
+        "left_out": 1
+      },
+      "page.first-visit.version": {
+        "runs": 10,
+        "median": 67,
+        "min": 61.3,
+        "max": 77.5,
+        "spread": 6.7,
+        "left_out": 1
+      },
+      "page.first-visit-20mbps.shell": {
+        "runs": 10,
+        "median": 82.1,
+        "min": 75.3,
+        "max": 90.2,
+        "spread": 9.9,
+        "left_out": 1
+      },
+      "page.first-visit-20mbps.version": {
+        "runs": 10,
+        "median": 152.1,
+        "min": 145.1,
+        "max": 159.4,
+        "spread": 11.8,
+        "left_out": 1
+      },
+      "page.repeat-visit.version": {
+        "runs": 10,
+        "median": 68.5,
+        "min": 46,
+        "max": 72.5,
+        "spread": 13.6,
+        "left_out": 1
+      },
+      "page.download.bytes": 54704,
+      "page.files.bytes": 144373,
+      "page.files.compressed.bytes": 56070
+    }
   }
 ]

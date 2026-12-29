@@ -5,8 +5,9 @@ between launch and the first document, and the last numbers recorded for each ma
 that could move a number updates it. How the numbers are taken is in
 [benchmarks/README.md](../benchmarks/README.md).
 
-**As of 0.1.1 no document is read.** What can be measured is an empty app and an empty page: a
-window, the shell (an empty tree and a tab bar), and the version asked of the core.
+**As of 0.1.2 no document is opened.** What can be measured is an empty app and an empty page: a
+window, the shell (an empty tree and a tab bar), and the version asked of the core; and, since
+0.1.2, the core by itself on the generated documents.
 
 ## Budgets
 
@@ -29,7 +30,7 @@ is stated here with its number and the reason, and the owner decides whether it 
 | Action | Budget | Status |
 |---|---|---|
 | A change made outside the app, to its repaint | Under 100 ms | Not built yet |
-| A keystroke, to its paint | One frame (16.7 ms at 60 Hz), in a 20,000-line document too | Not built yet |
+| A keystroke, to its paint | One frame (16.7 ms at 60 Hz), in a 20,000-line document too | Not built yet. The core's part is measured since 0.1.2: 8.3 ms in the 20,000-line document when the whole document is parsed again; see "The core by itself" |
 | Switching to another open document | Under 50 ms | Not built yet |
 | Switching to another project | No slower than a warm start | Not built yet |
 | The first screen of a 1 MB document | Under 200 ms | Not built yet |
@@ -41,7 +42,7 @@ is stated here with its number and the reason, and the owner decides whether it 
 | What | Budget | Status |
 |---|---|---|
 | The app | Under 15 MB | Within: 3.6 MB (0.1.1, macOS, the debug build). The program of the release build is 50 KB smaller |
-| The browser version, downloaded before the first document shows | Under 1 MB compressed | Within: 47 KB (0.1.1), of which the core is about 37 KB. The page's icon, 540 bytes, is fetched by the browser afterwards and is not in this number |
+| The browser version, downloaded before the first document shows | Under 1 MB compressed | Within: 55 KB (0.1.2), of which the core is about 45 KB; it was 47 KB in 0.1.1. The page's icon, 540 bytes, is fetched by the browser afterwards and is not in this number |
 | The browser version, first visit at 20 Mbps, to everything on screen | Under 0.5 s | Within: 146 ms (0.1.1), with no document |
 
 ## Where the start goes
@@ -63,6 +64,32 @@ empty app missed both, and an earlier trial app had the same shape. Removing the
 was tried and changed nothing. The owner moved the two budgets to 250 and 450 ms on 2026-12-24.
 What Handbuck can decide is everything after 347 ms, and the later budgets (600 ms to the document,
 1,000 ms to fully interactive) are unchanged.
+
+## The core by itself
+
+Since 0.1.2 the core has the document model, and the benchmarks time it without a window, in the
+build the desktop app ships, on the Mac below. Medians of 50 runs.
+
+| What | 2,007 lines (0.2 MB) | 20,004 lines (2 MB) |
+|---|---|---|
+| Parsing the document into blocks, with the fingerprint of each | 0.7 ms | 7.4 ms |
+| One keystroke in the middle: the operation, parsing the whole document again, comparing the two lists of blocks | 0.7 ms | 8.3 ms |
+| Of that, the operation alone (not recorded; said by the measuring program) | 0.03 ms | 0.3 to 0.5 ms |
+
+**What this decides.** Parsing a whole document again after every keystroke is affordable for a
+document of a few thousand lines: under a millisecond. For the 20,000-line document it takes
+half of a frame of 16.7 ms in the native core, before the answer crosses the `Bridge` and the
+page paints. That may hold in the desktop app; it leaves little room. **In the browser it is not
+known:** the core as WebAssembly is not timed (`benchmarks/README.md`), and WebAssembly usually
+runs such code slower. The phase that builds the source editor measures it there first, and if
+it does not fit, parses only around the edit or takes parsing off the path of a keystroke.
+
+Parsing is nearly all of the cost, and nearly all of parsing is the parser itself. The text of a
+document is one string ([decision 0003](adr/0003-the-text-of-a-document-is-one-string.md)); the
+operation on it is a twentieth of the parse that follows.
+
+None of this runs in the app yet: no window uses the document model, and nothing was added
+between launch and the first document.
 
 ## What the window number is
 
@@ -128,6 +155,11 @@ No worse number has been accepted so far.
 |---|---|---|---|---|---|---|---|---|
 | 0.1.0 | 2026-12-24 | 222 (24) | 402 (36) | 436 (35) | 3.6 MB | 53 (11) | 167 (19) | 46 KB |
 | 0.1.1 | 2026-12-27 | 218 (14) | 402 (26) | 435 (24) | 3.6 MB | 37 (12) | 146 (8) | 47 KB |
+| 0.1.2 | 2026-12-29 | 230 (19) | 420 (26) | 453 (26) | 3.6 MB | 34 (7) | 152 (12) | 55 KB |
+
+| Version | Date | Parse, 2,007 lines | Keystroke, 2,007 lines | Parse, 20,004 lines | Keystroke, 20,004 lines |
+|---|---|---|---|---|---|
+| 0.1.2 | 2026-12-29 | 0.7 (0.3) | 0.7 (0) | 7.4 (0.3) | 8.3 (0.8) |
 
 For 0.1.0 a second run on the same day agreed within the spread for every step: window 220, shell
 402, version 436.
@@ -148,4 +180,22 @@ everything is on screen: 452 bytes, 46,656 in all, for the page's larger script 
 icon. The icon itself is 540 bytes more, fetched by the browser by itself afterwards. Replacing
 the builder's folders made the core as WebAssembly 48 bytes smaller.
 
-Not measured: a cold start after a restart of the machine, and anything on Windows or Linux.
+**0.1.2: no step got worse by more than the noise**, against the lowest record of each. The
+steps of the app are 12 to 18 ms above 0.1.1 and inside their spread; the app is the same size
+to the byte and no window uses the new code.
+
+**A busy machine.** Before that record, the same build was measured four times in one afternoon.
+Twice, right after two hours of compiling and testing on the machine, the window came at 258 and
+261 ms and the shell at 444 and 453 ms, already 28 to 33 ms late at the moment Tauri hands over,
+which is before any code of Handbuck runs; the command failed and recorded nothing. Twice, with
+the machine left alone, they came at 225 and 230 ms, and 404 and 420 ms. Measure on a machine
+that has been doing nothing for a while.
+
+**What 0.1.2 adds in size.** To the app: nothing that shows, 3,772,447 bytes as before. To what
+a first visit of the page downloads until everything is on screen: 8,048 bytes, 54,704 in all.
+The core as WebAssembly grew by 26 KB, 8 KB compressed, for the document model. The parser is
+not in the page yet, because nothing the page can ask for parses; it will come with the phase
+that shows a document, and its size is to be stated then.
+
+Not measured: a cold start after a restart of the machine, anything on Windows or Linux, and the
+core as WebAssembly.
