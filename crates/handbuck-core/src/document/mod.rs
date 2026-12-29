@@ -2,9 +2,11 @@
 //! in it, and every change is an operation on a range. Specified in
 //! `docs/spec/document-model.md`. All of it is pure: no file, no window, no clock.
 
+mod blocks;
 mod positions;
 mod text;
 
+pub use blocks::{Block, BlockKind, Fingerprint, Parsed, parse};
 pub use positions::{LineColumn, PositionError, Positions, units_in};
 pub use text::{Document, DocumentError, Found, LineEnding, found_in};
 

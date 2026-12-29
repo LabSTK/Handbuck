@@ -1,0 +1,854 @@
+//! Parsing a text into blocks that know where they sit in it. See "Blocks" in
+//! `docs/spec/document-model.md`.
+
+use std::collections::BTreeMap;
+use std::ops::Range;
+
+use pulldown_cmark::{BrokenLink, Event, LinkType, Options, Parser, Tag, TagEnd};
+
+use super::NESTING_LIMIT;
+use super::positions::after_line_ending;
+use super::text::BYTE_ORDER_MARK;
+
+/// What a block is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockKind {
+    Paragraph,
+    /// With its level, from 1 to 6.
+    Heading(u8),
+    Quote,
+    Code,
+    Html,
+    List,
+    ListItem,
+    Table,
+    TableHead,
+    TableRow,
+    TableCell,
+    Rule,
+    Frontmatter,
+    FootnoteDefinition,
+    LinkDefinition,
+    /// Text the parser gave no block for. It is shown as its source.
+    Source,
+    /// What lies deeper than the nesting limit. It is shown as its source.
+    TooDeep,
+}
+
+impl BlockKind {
+    /// The name of the kind, as the specification writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Paragraph => "paragraph",
+            Self::Heading(_) => "heading",
+            Self::Quote => "quote",
+            Self::Code => "code",
+            Self::Html => "html",
+            Self::List => "list",
+            Self::ListItem => "list_item",
+            Self::Table => "table",
+            Self::TableHead => "table_head",
+            Self::TableRow => "table_row",
+            Self::TableCell => "table_cell",
+            Self::Rule => "rule",
+            Self::Frontmatter => "frontmatter",
+            Self::FootnoteDefinition => "footnote_definition",
+            Self::LinkDefinition => "link_definition",
+            Self::Source => "source",
+            Self::TooDeep => "too_deep",
+        }
+    }
+}
+
+/// One block: its kind, where it sits in the text, and the blocks inside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Block {
+    pub kind: BlockKind,
+    pub range: Range<usize>,
+    pub blocks: Vec<Block>,
+}
+
+impl Block {
+    /// The code of what is wrong with this block, if anything is.
+    pub fn code(&self) -> Option<&'static str> {
+        (self.kind == BlockKind::TooDeep).then_some("nesting_too_deep")
+    }
+}
+
+/// What makes a top-level block the same as another: its kind, its bytes, and what the names
+/// it depends on stand for. 128 bits, with nothing random in them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Fingerprint(pub u64, pub u64);
+
+/// What parsing a text gives: its top-level blocks in order, and the fingerprint of each.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Parsed {
+    pub blocks: Vec<Block>,
+    pub fingerprints: Vec<Fingerprint>,
+}
+
+impl Parsed {
+    /// The gaps of a text of this length: before the first top-level block, between two, and
+    /// after the last. Always one more than there are top-level blocks.
+    pub fn gaps(&self, length: usize) -> Vec<Range<usize>> {
+        let mut gaps = Vec::with_capacity(self.blocks.len() + 1);
+        let mut at = 0;
+        for block in &self.blocks {
+            gaps.push(at..block.range.start);
+            at = block.range.end;
+        }
+        gaps.push(at..length);
+        gaps
+    }
+}
+
+fn options() -> Options {
+    Options::ENABLE_TABLES
+        | Options::ENABLE_FOOTNOTES
+        | Options::ENABLE_TASKLISTS
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
+        | Options::ENABLE_GFM
+}
+
+/// The kind of block a tag of the parser opens. `None` for what is inside a block's text.
+fn kind_of(tag: &Tag<'_>) -> Option<BlockKind> {
+    Some(match tag {
+        Tag::Paragraph => BlockKind::Paragraph,
+        Tag::Heading { level, .. } => BlockKind::Heading(*level as u8),
+        Tag::BlockQuote(_) => BlockKind::Quote,
+        Tag::CodeBlock(_) => BlockKind::Code,
+        Tag::HtmlBlock => BlockKind::Html,
+        Tag::List(_) => BlockKind::List,
+        Tag::Item => BlockKind::ListItem,
+        Tag::FootnoteDefinition(_) => BlockKind::FootnoteDefinition,
+        Tag::Table(_) => BlockKind::Table,
+        Tag::TableHead => BlockKind::TableHead,
+        Tag::TableRow => BlockKind::TableRow,
+        Tag::TableCell => BlockKind::TableCell,
+        Tag::MetadataBlock(_) => BlockKind::Frontmatter,
+        _ => return None,
+    })
+}
+
+/// Whether the end of a tag closes a block.
+fn closes_a_block(end: &TagEnd) -> bool {
+    matches!(
+        end,
+        TagEnd::Paragraph
+            | TagEnd::Heading(_)
+            | TagEnd::BlockQuote(_)
+            | TagEnd::CodeBlock
+            | TagEnd::HtmlBlock
+            | TagEnd::List(_)
+            | TagEnd::Item
+            | TagEnd::FootnoteDefinition
+            | TagEnd::Table
+            | TagEnd::TableHead
+            | TagEnd::TableRow
+            | TagEnd::TableCell
+            | TagEnd::MetadataBlock(_)
+    )
+}
+
+/// A name as names are compared: without regard to case, and with every run of spaces, tabs
+/// and line endings counted as one space.
+fn name_of(label: &str) -> String {
+    label
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// The FNV-1a function, run twice at once with two starting values.
+struct Hasher(u64, u64);
+
+impl Hasher {
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+
+    fn new() -> Self {
+        Self(0xcbf2_9ce4_8422_2325, 0x6c62_272e_07bb_0142)
+    }
+
+    fn bytes(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(Self::PRIME);
+            self.1 = (self.1 ^ u64::from(*byte)).wrapping_mul(Self::PRIME);
+        }
+    }
+
+    /// One part of what is hashed, with its length, so that two parts cannot run into each other.
+    fn part(&mut self, bytes: &[u8]) {
+        self.bytes(&(bytes.len() as u64).to_le_bytes());
+        self.bytes(bytes);
+    }
+
+    fn finish(self) -> Fingerprint {
+        Fingerprint(self.0, self.1)
+    }
+}
+
+/// The footnote names that appear in a source as `[^name]`, wherever they stand.
+fn footnote_names_in(source: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut rest = source;
+    while let Some(at) = rest.find("[^") {
+        rest = &rest[at + 2..];
+        let end = rest.find(|character: char| {
+            character == ']' || character == '[' || character.is_whitespace()
+        });
+        if let Some(end) = end
+            && end > 0
+            && rest[end..].starts_with(']')
+        {
+            names.push(name_of(&rest[..end]));
+        }
+    }
+    names
+}
+
+/// Where the line that holds `at` starts.
+fn line_start(bytes: &[u8], at: usize) -> usize {
+    bytes[..at]
+        .iter()
+        .rposition(|byte| matches!(byte, b'\n' | b'\r'))
+        .map_or(0, |ending| ending + 1)
+}
+
+/// The end of the last line of `start..end` that is not blank, with its line ending.
+fn end_of_last_line(bytes: &[u8], start: usize, end: usize) -> usize {
+    let blank = |byte: &u8| matches!(byte, b' ' | b'\t' | b'\n' | b'\r');
+    let mut at = bytes[start..end]
+        .iter()
+        .rposition(|byte| !blank(byte))
+        .map_or(start, |last| start + last + 1);
+    while matches!(bytes.get(at), Some(b' ' | b'\t')) {
+        at += 1;
+    }
+    match (bytes.get(at), bytes.get(at + 1)) {
+        (Some(b'\r'), Some(b'\n')) => at + 2,
+        (Some(b'\n' | b'\r'), _) => at + 1,
+        _ => at,
+    }
+}
+
+/// Cuts the blocks inside a block at its edges and at the end of the block before each.
+fn cut_inside(blocks: &mut [Block], within: &Range<usize>) {
+    let mut after = within.start;
+    for block in blocks {
+        let start = block.range.start.clamp(after, within.end);
+        let end = block.range.end.clamp(start, within.end);
+        block.range = start..end;
+        after = end;
+        cut_inside(&mut block.blocks, &(start..end));
+    }
+}
+
+/// The runs of lines in `gap` that are not blank, each as one range of whole lines.
+fn runs_of_lines(bytes: &[u8], gap: Range<usize>) -> Vec<Range<usize>> {
+    let mut runs: Vec<Range<usize>> = Vec::new();
+    let mut open: Option<usize> = None;
+    let mut at = gap.start;
+    while at < gap.end {
+        let next = after_line_ending(bytes, at).map_or(gap.end, |next| next.min(gap.end));
+        let blank = bytes[at..next]
+            .iter()
+            .all(|byte| matches!(byte, b' ' | b'\t' | b'\n' | b'\r'));
+        match (blank, open) {
+            (false, None) => open = Some(at),
+            (true, Some(start)) => {
+                runs.push(start..at);
+                open = None;
+            }
+            _ => {}
+        }
+        at = next;
+    }
+    if let Some(start) = open {
+        runs.push(start..gap.end);
+    }
+    runs
+}
+
+/// Something in the text that a block depends on, with where it stands.
+struct Use {
+    at: usize,
+    name: String,
+}
+
+/// Parses a text into blocks.
+pub fn parse(text: &str) -> Parsed {
+    let bytes = text.as_bytes();
+    // The parser reads a byte-order mark as text, so it is not given to it.
+    let skipped = if text.starts_with(BYTE_ORDER_MARK) {
+        BYTE_ORDER_MARK.len_utf8()
+    } else {
+        0
+    };
+    let body = &text[skipped..];
+
+    let mut link_uses: Vec<Use> = Vec::new();
+    let mut unknown_links: Vec<Use> = Vec::new();
+    let mut remember_unknown = |link: BrokenLink<'_>| {
+        unknown_links.push(Use {
+            at: link.span.start + skipped,
+            name: name_of(&link.reference),
+        });
+        None
+    };
+    let parser =
+        Parser::new_with_broken_link_callback(body, options(), Some(&mut remember_unknown));
+    // What each link name stands for, and where each definition is written.
+    let mut link_definitions: BTreeMap<String, Fingerprint> = BTreeMap::new();
+    let mut definition_ranges: Vec<Range<usize>> = Vec::new();
+    for (label, definition) in parser.reference_definitions().iter() {
+        let mut hasher = Hasher::new();
+        hasher.part(definition.dest.as_bytes());
+        hasher.part(definition.title.as_deref().unwrap_or("").as_bytes());
+        hasher.part(&[u8::from(definition.title.is_some())]);
+        link_definitions.insert(name_of(label), hasher.finish());
+        definition_ranges.push(definition.span.start + skipped..definition.span.end + skipped);
+    }
+
+    // The tree as the parser reports it.
+    let mut top: Vec<Block> = Vec::new();
+    let mut open: Vec<Block> = Vec::new();
+    // While a block that is too deep is open: how many tags are open inside it, itself counted.
+    let mut too_deep = 0usize;
+    let mut footnotes_defined: Vec<String> = Vec::new();
+    let mut footnotes_in_order: Vec<String> = Vec::new();
+    let close = |block: Block, open: &mut Vec<Block>, top: &mut Vec<Block>| match open.last_mut() {
+        Some(parent) => parent.blocks.push(block),
+        None => top.push(block),
+    };
+    for (event, range) in parser.into_offset_iter() {
+        let range = range.start + skipped..range.end + skipped;
+        if too_deep > 0 {
+            match event {
+                Event::Start(_) => too_deep += 1,
+                Event::End(_) => too_deep -= 1,
+                _ => {}
+            }
+            continue;
+        }
+        match event {
+            Event::Start(tag) => {
+                if let Tag::FootnoteDefinition(label) = &tag {
+                    footnotes_defined.push(name_of(label));
+                }
+                if let Tag::Link { link_type, id, .. } | Tag::Image { link_type, id, .. } = &tag
+                    && !matches!(
+                        link_type,
+                        LinkType::Inline | LinkType::Autolink | LinkType::Email
+                    )
+                {
+                    link_uses.push(Use {
+                        at: range.start,
+                        name: name_of(id),
+                    });
+                }
+                let Some(kind) = kind_of(&tag) else { continue };
+                if open.len() >= NESTING_LIMIT {
+                    let block = Block {
+                        kind: BlockKind::TooDeep,
+                        range,
+                        blocks: Vec::new(),
+                    };
+                    close(block, &mut open, &mut top);
+                    too_deep = 1;
+                } else {
+                    open.push(Block {
+                        kind,
+                        range,
+                        blocks: Vec::new(),
+                    });
+                }
+            }
+            Event::End(end) if closes_a_block(&end) => {
+                if let Some(block) = open.pop() {
+                    close(block, &mut open, &mut top);
+                }
+            }
+            Event::Rule => {
+                let block = Block {
+                    kind: BlockKind::Rule,
+                    range,
+                    blocks: Vec::new(),
+                };
+                close(block, &mut open, &mut top);
+            }
+            Event::FootnoteReference(label) => {
+                let name = name_of(&label);
+                if !footnotes_in_order.contains(&name) {
+                    footnotes_in_order.push(name);
+                }
+            }
+            _ => {}
+        }
+    }
+    link_uses.append(&mut unknown_links);
+
+    // Link definitions at the top level are blocks. The parser reports them apart.
+    for range in definition_ranges {
+        let inside_a_block = top
+            .iter()
+            .any(|block| block.range.start <= range.start && range.start < block.range.end);
+        if !inside_a_block {
+            top.push(Block {
+                kind: BlockKind::LinkDefinition,
+                range,
+                blocks: Vec::new(),
+            });
+        }
+    }
+    top.sort_by_key(|block| block.range.start);
+
+    // A top-level block covers whole lines.
+    let mut after = skipped;
+    for block in &mut top {
+        let start = line_start(bytes, block.range.start).max(after);
+        let end = end_of_last_line(bytes, start, block.range.end.max(start));
+        block.range = start..end;
+        after = end;
+    }
+    top.retain(|block| !block.range.is_empty());
+
+    // Lines that are not blank and that no block covers are `source` blocks.
+    let mut blocks: Vec<Block> = Vec::with_capacity(top.len());
+    let mut at = skipped;
+    let source = |gap: Range<usize>, blocks: &mut Vec<Block>| {
+        for range in runs_of_lines(bytes, gap) {
+            blocks.push(Block {
+                kind: BlockKind::Source,
+                range,
+                blocks: Vec::new(),
+            });
+        }
+    };
+    for mut block in top {
+        source(at..block.range.start, &mut blocks);
+        at = block.range.end;
+        let range = block.range.clone();
+        cut_inside(&mut block.blocks, &range);
+        blocks.push(block);
+    }
+    source(at..bytes.len(), &mut blocks);
+
+    // What each top-level block depends on, and with that its fingerprint.
+    link_uses.sort_by_key(|used| used.at);
+    let fingerprints = blocks
+        .iter()
+        .map(|block| {
+            let mut hasher = Hasher::new();
+            hasher.part(block.kind.name().as_bytes());
+            if let BlockKind::Heading(level) = block.kind {
+                hasher.part(&[level]);
+            }
+            hasher.part(&bytes[block.range.clone()]);
+            let first = link_uses.partition_point(|used| used.at < block.range.start);
+            let mut links: Vec<&str> = link_uses[first..]
+                .iter()
+                .take_while(|used| used.at < block.range.end)
+                .map(|used| used.name.as_str())
+                .collect();
+            links.sort_unstable();
+            links.dedup();
+            for name in links {
+                hasher.part(name.as_bytes());
+                match link_definitions.get(name) {
+                    Some(definition) => {
+                        hasher.part(&definition.0.to_le_bytes());
+                        hasher.part(&definition.1.to_le_bytes());
+                    }
+                    None => hasher.part(b"no definition"),
+                }
+            }
+            let mut footnotes = footnote_names_in(&text[block.range.clone()]);
+            footnotes.sort_unstable();
+            footnotes.dedup();
+            for name in footnotes {
+                hasher.part(name.as_bytes());
+                let number = footnotes_in_order.iter().position(|used| *used == name);
+                match (footnotes_defined.contains(&name), number) {
+                    (true, Some(number)) => hasher.part(&(number as u64).to_le_bytes()),
+                    (true, None) => hasher.part(b"defined and not used"),
+                    (false, _) => hasher.part(b"no definition"),
+                }
+            }
+            hasher.finish()
+        })
+        .collect();
+
+    Parsed {
+        blocks,
+        fingerprints,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::NESTING_LIMIT;
+
+    /// The tree of a text, one block to a line: its kind, its range, and deeper blocks indented.
+    fn shape(text: &str) -> String {
+        fn write(blocks: &[Block], depth: usize, out: &mut String) {
+            for block in blocks {
+                let level = match block.kind {
+                    BlockKind::Heading(level) => format!("({level})"),
+                    _ => String::new(),
+                };
+                out.push_str(&format!(
+                    "{}{}{level} {}..{}\n",
+                    "  ".repeat(depth),
+                    block.kind.name(),
+                    block.range.start,
+                    block.range.end
+                ));
+                write(&block.blocks, depth + 1, out);
+            }
+        }
+        let mut out = String::new();
+        write(&parse(text).blocks, 0, &mut out);
+        out
+    }
+
+    /// The top-level blocks and the gaps of a text, put together again.
+    fn put_together(text: &str) -> String {
+        let parsed = parse(text);
+        let gaps = parsed.gaps(text.len());
+        assert_eq!(gaps.len(), parsed.blocks.len() + 1, "{text:?}");
+        let mut out = String::new();
+        for (at, gap) in gaps.iter().enumerate() {
+            out.push_str(&text[gap.clone()]);
+            if let Some(block) = parsed.blocks.get(at) {
+                assert_eq!(gap.end, block.range.start, "{text:?}");
+                assert_eq!(block.range.end, gaps[at + 1].start, "{text:?}");
+                assert!(!block.range.is_empty(), "{text:?}");
+                out.push_str(&text[block.range.clone()]);
+            }
+        }
+        out
+    }
+
+    const SAMPLES: [&str; 22] = [
+        "",
+        "\n",
+        "  \n\t\n",
+        "\u{feff}",
+        "\u{feff}  \n# h\n",
+        "one\ntwo\n\nthree\n",
+        "one\r\ntwo\r\n\r\nthree",
+        "one\rtwo\r\rthree",
+        "   # head\n  para\n",
+        "Title\n===\n\nnext\n",
+        "| a | b |\n|---|---|\n| 1 | 2 |\n\nafter",
+        "- one\n  - two\n    more\n  - three\n- four\n\n  para in four\n",
+        "> quote\nlazy\n\n- item\nlazy item\n",
+        "para\n\n    code\n    more\n\nafter\n",
+        "```rust\nfn x() {}\n```\nafter\n",
+        "```\na\n\n\n",
+        "[a]: /x\n[a]: /y\n\ntext [a]\n",
+        "text[^1]\n\n[^1]: note\n    continued\n\nafter\n",
+        "---\ntitle: x\n---\n\n# h\n",
+        "<details>\n<summary>s</summary>\n\ninside\n\n</details>\n",
+        "1. a\n2. b\n\n3) c\n\n\n",
+        "para  \n   \n\t\nnext",
+    ];
+
+    /// Protects T1 at the level of the model: the top-level blocks and the gaps, put together,
+    /// are the text's bytes again, and there is one more gap than blocks.
+    #[test]
+    fn the_blocks_and_the_gaps_are_the_text_again() {
+        for text in SAMPLES {
+            assert_eq!(put_together(text), text, "{text:?}");
+        }
+    }
+
+    /// Protects T3 at the level of the model: a gap holds blank lines and nothing else, and the
+    /// first gap the byte-order mark. Nothing a person wrote is ever in a gap.
+    #[test]
+    fn a_gap_holds_only_blank_lines() {
+        for text in SAMPLES {
+            let parsed = parse(text);
+            for (at, gap) in parsed.gaps(text.len()).iter().enumerate() {
+                let mut held = &text[gap.clone()];
+                if at == 0 {
+                    held = held.strip_prefix('\u{feff}').unwrap_or(held);
+                }
+                assert!(
+                    held.chars().all(|c| matches!(c, ' ' | '\t' | '\n' | '\r')),
+                    "{text:?}: the gap {gap:?} holds {held:?}"
+                );
+            }
+        }
+    }
+
+    /// Protects the rule for a top-level block's range: whole lines, with the indentation
+    /// before the block and the ending of its last line, without the blank lines after it.
+    #[test]
+    fn a_top_level_block_covers_whole_lines() {
+        assert_eq!(
+            shape("   # head\n  para\n"),
+            "heading(1) 0..10\nparagraph 10..17\n"
+        );
+        assert_eq!(
+            shape("one\ntwo\n\nthree\n"),
+            "paragraph 0..8\nparagraph 9..15\n"
+        );
+        // Spaces at the end of the last line are in the block; lines of spaces are not.
+        assert_eq!(
+            shape("para  \n   \n\t\nnext"),
+            "paragraph 0..7\nparagraph 13..17\n"
+        );
+        // A fence and frontmatter get the ending of their last line, which the parser leaves out.
+        assert_eq!(
+            shape("```rust\nfn x() {}\n```\nafter\n"),
+            "code 0..22\nparagraph 22..28\n"
+        );
+        assert_eq!(
+            shape("---\ntitle: x\n---\n\n# h\n"),
+            "frontmatter 0..17\nheading(1) 18..22\n"
+        );
+        // An indented code block starts at the start of its line, not after the indentation.
+        assert_eq!(
+            shape("para\n\n    code\n    more\n\nafter\n"),
+            "paragraph 0..5\ncode 6..24\nparagraph 25..31\n"
+        );
+        assert_eq!(
+            shape("a\n\n---\n\nb\n"),
+            "paragraph 0..2\nrule 3..7\nparagraph 8..10\n"
+        );
+        // Blank lines at the end of a code block that nothing closes are in the gap.
+        assert_eq!(shape("```\na\n\n\n"), "code 0..6\n");
+    }
+
+    /// Protects T1: Windows line endings, a `\r` alone and a missing last line ending are
+    /// lines like any other.
+    #[test]
+    fn every_kind_of_line_ending_ends_a_line_of_a_block() {
+        assert_eq!(
+            shape("one\r\ntwo\r\n\r\nthree"),
+            "paragraph 0..10\nparagraph 12..17\n"
+        );
+        assert_eq!(
+            shape("one\rtwo\r\rthree"),
+            "paragraph 0..8\nparagraph 9..14\n"
+        );
+    }
+
+    /// Protects T1: a byte-order mark is in the first gap and never in a block, and the
+    /// heading after it is still a heading.
+    #[test]
+    fn a_byte_order_mark_is_in_the_first_gap() {
+        assert_eq!(shape("\u{feff}# h\n"), "heading(1) 3..7\n");
+        let parsed = parse("\u{feff}# h\n");
+        assert_eq!(parsed.gaps(7), vec![0..3, 7..7]);
+        assert_eq!(parse("\u{feff}").gaps(3), vec![0..3]);
+        assert_eq!(shape("\u{feff}  \n# h\n"), "heading(1) 6..10\n");
+    }
+
+    /// Protects the count of gaps: a text with no block is one gap that holds all of it.
+    #[test]
+    fn a_text_with_no_block_is_one_gap() {
+        assert_eq!(parse("").gaps(0), vec![0..0]);
+        assert_eq!(parse("\n \n").gaps(3), vec![0..3]);
+        assert!(parse("\n \n").blocks.is_empty());
+    }
+
+    /// Protects what later phases rely on (the pitfall of the brief): the ranges of blocks
+    /// inside a table, a nested list, a quote with a lazy line and a footnote, as the parser
+    /// reports them. A change of the parser that moves one fails here.
+    #[test]
+    fn the_ranges_of_blocks_inside_a_block_are_the_parsers() {
+        assert_eq!(
+            shape("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\nafter\n"),
+            "table 0..40\n  table_head 0..10\n    table_cell 1..4\n    table_cell 5..8\n  \
+             table_row 20..30\n    table_cell 21..24\n    table_cell 25..28\n  \
+             table_row 30..40\n    table_cell 31..34\n    table_cell 35..38\nparagraph 41..47\n"
+        );
+        assert_eq!(
+            shape("- one\n  - two\n    more\n  - three\n- four\n\n  para in four\n"),
+            "list 0..56\n  list_item 0..33\n    paragraph 2..6\n    list 8..33\n      \
+             list_item 8..23\n      list_item 25..33\n  list_item 33..56\n    \
+             paragraph 35..40\n    paragraph 43..56\n"
+        );
+        // The paragraph in the quote holds the lazy line; the item holds its lazy line too.
+        assert_eq!(
+            shape("> quote\nlazy\n\n- item\nlazy item\n"),
+            "quote 0..13\n  paragraph 2..13\nlist 14..31\n  list_item 14..31\n"
+        );
+        assert_eq!(
+            shape("Title\n===\n\nnext\n"),
+            "heading(1) 0..10\nparagraph 11..16\n"
+        );
+        assert_eq!(
+            shape("text[^1]\n\n[^1]: note\n    continued\n\nafter\n"),
+            "paragraph 0..9\nfootnote_definition 10..35\n  paragraph 16..35\nparagraph 36..42\n"
+        );
+        // The first list ends before the blank line; so does its last item, cut at its parent.
+        assert_eq!(
+            shape("1. a\n2. b\n\n3) c\n"),
+            "list 0..10\n  list_item 0..5\n  list_item 5..10\nlist 11..16\n  list_item 11..16\n"
+        );
+        assert_eq!(
+            shape("<details>\n<summary>s</summary>\n\ninside\n\n</details>\n"),
+            "html 0..31\nparagraph 32..39\nhtml 40..51\n"
+        );
+    }
+
+    /// Protects the pitfall of the brief: a link definition at the top level is a block, one
+    /// for each; one inside a quote is not; a second definition of a name is a `source` block.
+    #[test]
+    fn link_definitions_are_blocks() {
+        assert_eq!(
+            shape("[a]: http://x\n[b]: <http://y> \"t\"\n\ntext [a]\n\n> [q]: http://q\n"),
+            "link_definition 0..14\nlink_definition 14..34\nparagraph 35..44\nquote 45..61\n"
+        );
+        assert_eq!(
+            shape("[a]: /x\n[a]: /y\n"),
+            "link_definition 0..8\nsource 8..16\n"
+        );
+    }
+
+    fn quotes(levels: usize) -> String {
+        format!("{}x\n", "> ".repeat(levels))
+    }
+
+    /// The kinds on the way down from the first top-level block, taking the first block inside
+    /// each time.
+    fn way_down(text: &str) -> Vec<Block> {
+        let mut way = Vec::new();
+        let mut blocks = parse(text).blocks;
+        while !blocks.is_empty() {
+            let first = blocks.swap_remove(0);
+            blocks = first.blocks.clone();
+            way.push(first);
+        }
+        way
+    }
+
+    /// Protects T9 and the owner's decision of 2026-12-29: nesting past 100 levels does not
+    /// refuse the document. What would be at level 101 is one `too_deep` block with the code
+    /// `nesting_too_deep`, and the rest of the document is as it would be.
+    #[test]
+    fn what_is_nested_too_deep_is_one_block_shown_as_source() {
+        assert_eq!(NESTING_LIMIT, 100);
+        // 99 quotes and the paragraph in them: 100 levels.
+        let within = way_down(&quotes(99));
+        assert_eq!(within.len(), 100);
+        assert_eq!(within[99].kind, BlockKind::Paragraph);
+        assert!(within.iter().all(|block| block.code().is_none()));
+
+        for levels in [100, 101, 5000] {
+            let text = format!("{}\nafter\n", quotes(levels));
+            let way = way_down(&text);
+            assert_eq!(way.len(), 101, "{levels}");
+            assert!(
+                way[..100]
+                    .iter()
+                    .all(|block| block.kind == BlockKind::Quote)
+            );
+            assert_eq!(way[100].kind, BlockKind::TooDeep);
+            assert_eq!(way[100].code(), Some("nesting_too_deep"));
+            assert!(way[100].blocks.is_empty());
+            assert_eq!(way[100].range.start, 200, "{levels}");
+            assert_eq!(way[100].range.end, levels * 2 + 2, "{levels}");
+            let parsed = parse(&text);
+            assert_eq!(parsed.blocks.len(), 2);
+            assert_eq!(parsed.blocks[1].kind, BlockKind::Paragraph);
+            assert_eq!(put_together(&text), text);
+        }
+    }
+
+    /// Protects the count of levels: every kind counts, so fifty lists inside each other, each
+    /// with its item, reach level 100.
+    #[test]
+    fn a_list_and_its_item_are_two_levels() {
+        let lists = |count: usize| {
+            (0..count)
+                .map(|level| format!("{}- x\n", "  ".repeat(level)))
+                .collect::<String>()
+        };
+        let fifty = way_down(&lists(50));
+        assert_eq!(fifty.len(), 100);
+        assert!(fifty.iter().all(|block| block.code().is_none()));
+        let more = way_down(&lists(51));
+        assert_eq!(more.len(), 101);
+        assert_eq!(more[100].kind, BlockKind::TooDeep);
+    }
+
+    fn fingerprint_of(text: &str, kind: BlockKind) -> Fingerprint {
+        let parsed = parse(text);
+        let at = parsed
+            .blocks
+            .iter()
+            .position(|block| block.kind == kind)
+            .unwrap_or_else(|| panic!("{text:?} has no {}", kind.name()));
+        parsed.fingerprints[at]
+    }
+
+    /// Protects the pitfall of the brief: a block whose bytes are the same is not the same
+    /// block when the link definition it uses is another, is gone, or appears.
+    #[test]
+    fn a_fingerprint_follows_the_link_definitions_a_block_uses() {
+        // The fingerprint of the paragraph that starts with "see".
+        let paragraph = |text: &str| {
+            let parsed = parse(text);
+            let at = parsed
+                .blocks
+                .iter()
+                .position(|block| text[block.range.clone()].starts_with("see"))
+                .unwrap_or_else(|| panic!("{text:?} has no such paragraph"));
+            parsed.fingerprints[at]
+        };
+        let with = paragraph("see [a] and [b][A]\n\n[a]: /x\n");
+        assert_eq!(
+            with,
+            paragraph("more\n\nsee [a] and [b][A]\n\n[A]: /x\n\n# h\n")
+        );
+        assert_ne!(with, paragraph("see [a] and [b][A]\n\n[a]: /y\n"));
+        assert_ne!(with, paragraph("see [a] and [b][A]\n\n[a]: /x \"title\"\n"));
+        assert_ne!(with, paragraph("see [a] and [b][A]\n"));
+        // A name with no definition yet is a name the block depends on all the same.
+        assert_ne!(paragraph("see [c]\n"), paragraph("see [c]\n\n[c]: /x\n"));
+        // Another name's definition changes nothing for this block.
+        assert_eq!(
+            with,
+            paragraph("see [a] and [b][A]\n\n[a]: /x\n\n[z]: /z\n")
+        );
+        // The same bytes as another kind of block are another block.
+        assert_ne!(
+            fingerprint_of("a\n", BlockKind::Paragraph),
+            fingerprint_of("a\n===\n", BlockKind::Heading(1))
+        );
+    }
+
+    /// Protects the pitfall of the brief: a block whose bytes are the same is not the same
+    /// block when a footnote it names gets a definition, loses it, or gets another number.
+    #[test]
+    fn a_fingerprint_follows_the_footnotes_a_block_names() {
+        let first = |text: &str| parse(text).fingerprints[0];
+        let defined = first("p[^a]\n\nq[^b]\n\n[^a]: one\n\n[^b]: two\n");
+        assert_ne!(defined, first("p[^a]\n\nq[^b]\n\n[^b]: two\n"));
+        assert_eq!(
+            defined,
+            first("p[^a]\n\nq[^b]\n\n[^a]: other words\n\n[^b]: two\n")
+        );
+        // With `[^b]` used first, the footnote `a` is number 2 and no longer number 1.
+        let renumbered = parse("z[^b]\n\np[^a]\n\nq[^b]\n\n[^a]: one\n\n[^b]: two\n");
+        assert_ne!(defined, renumbered.fingerprints[1]);
+        // The definition is shown with its number, so it is another block too.
+        assert_ne!(
+            fingerprint_of(
+                "p[^a]\n\nq[^b]\n\n[^a]: one\n\n[^b]: two\n",
+                BlockKind::FootnoteDefinition
+            ),
+            fingerprint_of(
+                "z[^b]\n\np[^a]\n\nq[^b]\n\n[^a]: one\n\n[^b]: two\n",
+                BlockKind::FootnoteDefinition
+            )
+        );
+    }
+}

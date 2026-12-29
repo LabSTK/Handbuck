@@ -13,9 +13,15 @@ publish.workspace = true
 typescript = ["dep:ts-rs"]
 
 [dependencies]
+# The Markdown parser, for the positions of blocks only: its HTML writer is left out.
+pulldown-cmark = { version = "0.13.6", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 ts-rs = { version = "12", optional = true, features = ["no-serde-warnings"] }
+
+[dev-dependencies]
+# Property tests. Without its default features it starts no other program and writes no file.
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true
