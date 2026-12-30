@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 
 use super::SIZE_LIMIT;
 use super::operation::Applied;
-use super::positions::after_line_ending;
+use super::positions::{Known, after_line_ending};
 
 /// The byte-order mark, which a text may start with.
 pub(crate) const BYTE_ORDER_MARK: char = '\u{feff}';
@@ -82,6 +82,9 @@ pub struct Document {
     pub(super) revision: u64,
     /// Where the last operations were applied, in bytes and in UTF-16 code units, oldest first.
     pub(super) remembered: VecDeque<(Applied, Applied)>,
+    /// A place in the text whose position is known in bytes and in units: where the last
+    /// operation ended. The next one is converted from here, without reading the whole text.
+    pub(super) known: Known,
 }
 
 impl Document {
@@ -102,6 +105,7 @@ impl Document {
             text,
             revision: 0,
             remembered: VecDeque::new(),
+            known: Known::default(),
         })
     }
 

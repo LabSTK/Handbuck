@@ -9,7 +9,8 @@
 use std::time::Instant;
 
 use handbuck_core::document::{
-    Author, BlockKey, Document, NewKeys, Operation, Replacement, compare, hold, parse,
+    Author, BlockKey, Document, NewKeys, Operation, OperationInUnits, Replacement, compare, hold,
+    parse, units_in,
 };
 
 /// How often each measure is taken. One more run is made first and left out.
@@ -53,8 +54,9 @@ fn measure(name: &str, bytes: Vec<u8>) {
     }
     report("parse", name, &parsing);
 
-    // One keystroke in the middle of the document: the operation, then parsing the whole
-    // document again and comparing the new list of blocks with the old one.
+    // One keystroke in the middle of the document, with its position in bytes: the operation,
+    // then parsing the whole document again and comparing the new list of blocks with the old
+    // one.
     let mut held = hold(&parse(document.text()), &mut keys);
     let middle = {
         let text = document.text();
@@ -93,6 +95,39 @@ fn measure(name: &str, bytes: Vec<u8>) {
     operations.sort_by(f64::total_cmp);
     eprintln!(
         "core.operation.{name}: the operation alone took {:.3} ms (median of {RUNS})",
+        operations[RUNS / 2]
+    );
+
+    // The same keystroke as the page sends it: across the `Bridge`, with its position in
+    // UTF-16 code units, each one letter further on than the one before, as typing is.
+    let first = units_in(&document.text()[..middle]) as u64;
+    let (mut operations, mut keystrokes) = (Vec::with_capacity(RUNS), Vec::with_capacity(RUNS));
+    for (run, at) in (first..).take(RUNS + 1).enumerate() {
+        let started = Instant::now();
+        document
+            .apply_in_units(&OperationInUnits {
+                start: at,
+                end: at,
+                text: "x".to_string(),
+                author: "you".to_string(),
+                revision: document.revision(),
+            })
+            .expect("a keystroke applies");
+        let operation = milliseconds(started);
+        let parsed = parse(document.text());
+        let (comparison, now_held) = compare(&held, &parsed, &mut keys);
+        let took = milliseconds(started);
+        assert!(comparison.removed.is_empty());
+        held = now_held;
+        if run > 0 {
+            operations.push(operation);
+            keystrokes.push(took);
+        }
+    }
+    report("keystroke", name, &keystrokes);
+    operations.sort_by(f64::total_cmp);
+    eprintln!(
+        "core.operation-in-units.{name}: the operation alone took {:.3} ms (median of {RUNS})",
         operations[RUNS / 2]
     );
 }

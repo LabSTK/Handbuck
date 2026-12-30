@@ -35,7 +35,8 @@ since the browser started to load it; for the core, the time one call took.
 | Measure | What it is |
 |---|---|
 | `core.parse.document`, `core.parse.document-20k` | The core by itself parses the generated document of 2,007 lines, and the one of 20,004 lines, into blocks |
-| `core.edit.document`, `core.edit.document-20k` | One keystroke in the middle of that document, in the core by itself: the operation, parsing the whole document again, and comparing the new list of blocks with the old one |
+| `core.edit.document`, `core.edit.document-20k` | One keystroke in the middle of that document, in the core by itself, with its position in bytes: the operation, parsing the whole document again, and comparing the new list of blocks with the old one |
+| `core.keystroke.document`, `core.keystroke.document-20k` | The same keystroke as the page sends it (since 0.1.3): with its position in UTF-16 code units, through the function the `Bridge` calls, each keystroke one letter further on. It is the number to set against the budget of a keystroke |
 | `app.main` | The first line of the program's own code |
 | `app.setup` | Tauri has started and hands over to the shell |
 | `app.window` | The window, with its web view, is made: the call that makes it has returned. It is the number set against the budget "window on screen"; when the first picture is drawn is not measured (`docs/speed.md`) |
@@ -52,7 +53,7 @@ since the browser started to load it; for the core, the time one call took.
 The measures of the core are taken by a program of its own, `crates/handbuck-core/examples/measure.rs`,
 which the harness compiles as the core is compiled for the desktop app and runs on the generated
 corpus: fifty runs of each, after one that is left out. It opens no window. It also says, without
-recording it, how long the operation alone took. **The core as WebAssembly is not timed**: that
+recording it, how long the operation alone took, in bytes and in units. **The core as WebAssembly is not timed**: that
 needs a way into the page's core that only measures, and the page has none.
 
 Each start is a warm start. A cold start needs a restart of the machine and is measured only when

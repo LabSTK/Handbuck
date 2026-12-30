@@ -47,6 +47,105 @@ pub(crate) fn after_line_ending(bytes: &[u8], start: usize) -> Option<usize> {
     }
 }
 
+/// A place in a text whose position is known in both units. The start of a text is one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Known {
+    pub bytes: usize,
+    pub units: usize,
+}
+
+/// How much text a conversion counts at once, in bytes, before it goes on by characters.
+const STRETCH: usize = 4096;
+
+/// Converts a position in units to bytes by reading the text between a place that is known
+/// and the position, and no other part of it: forwards from the known place, backwards from
+/// it, or forwards from the start of the text, whichever is nearest. One keystroke after
+/// another is converted without reading the document. `known` is a place of this text.
+pub(crate) fn units_to_bytes_from(
+    text: &str,
+    known: Known,
+    units: usize,
+) -> Result<usize, PositionError> {
+    let (mut bytes, mut counted) = (known.bytes, known.units);
+    if units < counted && units > counted - units {
+        // Backwards from the known place: whole stretches while they start at or after the
+        // position, then characters.
+        while bytes > 0 {
+            let mut start = bytes.saturating_sub(STRETCH);
+            while !text.is_char_boundary(start) {
+                start -= 1;
+            }
+            match counted.checked_sub(units_in(&text[start..bytes])) {
+                Some(before) if before >= units => (bytes, counted) = (start, before),
+                _ => break,
+            }
+        }
+        for character in text[..bytes].chars().rev() {
+            if counted <= units {
+                break;
+            }
+            counted = counted.saturating_sub(character.len_utf16());
+            bytes -= character.len_utf8();
+        }
+        // Below the position, the step went over it: it lies between the two units of a
+        // character.
+        return if counted == units {
+            Ok(bytes)
+        } else {
+            Err(PositionError::InsideACharacter)
+        };
+    }
+    if units < counted {
+        // Nearer to the start of the text than to the known place.
+        (bytes, counted) = (0, 0);
+    }
+    // Forwards: whole stretches while they end at or before the position, then characters.
+    while bytes < text.len() {
+        let mut end = (bytes + STRETCH).min(text.len());
+        while !text.is_char_boundary(end) {
+            end += 1;
+        }
+        match counted.checked_add(units_in(&text[bytes..end])) {
+            Some(after) if after <= units => (bytes, counted) = (end, after),
+            _ => break,
+        }
+    }
+    for character in text[bytes..].chars() {
+        if counted >= units {
+            break;
+        }
+        counted += character.len_utf16();
+        bytes += character.len_utf8();
+    }
+    match counted.cmp(&units) {
+        std::cmp::Ordering::Equal => Ok(bytes),
+        std::cmp::Ordering::Greater => Err(PositionError::InsideACharacter),
+        std::cmp::Ordering::Less => Err(PositionError::OutOfRange),
+    }
+}
+
+/// Converts a position in bytes to units, reading the same part of the text as
+/// [`units_to_bytes_from`].
+pub(crate) fn bytes_to_units_from(
+    text: &str,
+    known: Known,
+    bytes: usize,
+) -> Result<usize, PositionError> {
+    if bytes > text.len() {
+        return Err(PositionError::OutOfRange);
+    }
+    if !text.is_char_boundary(bytes) {
+        return Err(PositionError::InsideACharacter);
+    }
+    Ok(if bytes >= known.bytes {
+        known.units + units_in(&text[known.bytes..bytes])
+    } else if bytes <= known.bytes - bytes {
+        units_in(&text[..bytes])
+    } else {
+        known.units - units_in(&text[bytes..known.bytes])
+    })
+}
+
 /// How far apart the marks are, in bytes. A conversion reads at most this much text.
 const MARK_EVERY: usize = 1024;
 
@@ -277,6 +376,75 @@ mod tests {
         assert_eq!(positions.line_column_to_units(at(1, 2)), Ok(6));
         assert_eq!(positions.line_column_to_units(at(1, 3)), OUT);
         assert_eq!(positions.line_column_to_units(at(2, 0)), OUT);
+    }
+
+    /// Protects the unit across the `Bridge` and speed (finding 6 of the review of 0.1.2): a
+    /// position is converted from a place that is known, forwards and backwards, without a
+    /// table of the whole text. For every position of a text of 10 KB, in units and in bytes,
+    /// and from known places at its start, in it and at its end, the answer is that of the
+    /// table: the same number, or the same refusal.
+    #[test]
+    fn a_position_converts_from_a_known_place_as_from_the_table() {
+        // Letters of one, two, three and four bytes, so that a stretch of the text that is
+        // read at once starts and ends between any two of them.
+        let text = "é🦌x\u{feff}a\r\n".repeat(820);
+        let table = Positions::of(&text);
+        let units = units_in(&text);
+        assert!(text.len() > 2 * STRETCH + 1000);
+        let known_places: Vec<Known> = [0, 7, 4100, 9001, text.len() - 5, text.len()]
+            .into_iter()
+            .map(|bytes| {
+                let mut bytes = bytes;
+                while !text.is_char_boundary(bytes) {
+                    bytes -= 1;
+                }
+                Known {
+                    bytes,
+                    units: table.bytes_to_units(bytes).expect("a known place"),
+                }
+            })
+            .collect();
+        for known in known_places {
+            for position in 0..=units + 2 {
+                assert_eq!(
+                    units_to_bytes_from(&text, known, position),
+                    table.units_to_bytes(position),
+                    "{position} units from {known:?}"
+                );
+            }
+            for position in 0..=text.len() + 2 {
+                assert_eq!(
+                    bytes_to_units_from(&text, known, position),
+                    table.bytes_to_units(position),
+                    "{position} bytes from {known:?}"
+                );
+            }
+        }
+    }
+
+    /// Protects the same on the smallest texts, and names the refusals: the end of the text is
+    /// a position, one past it is out of range, and between the two units of a deer is inside
+    /// a character, whichever way the text is read.
+    #[test]
+    fn a_position_from_a_known_place_is_refused_as_any_other() {
+        let start = Known::default();
+        assert_eq!(units_to_bytes_from("", start, 0), Ok(0));
+        assert_eq!(units_to_bytes_from("", start, 1), OUT);
+        assert_eq!(bytes_to_units_from("", start, 0), Ok(0));
+        assert_eq!(bytes_to_units_from("", start, 1), OUT);
+        let end = Known { bytes: 5, units: 3 };
+        for known in [start, Known { bytes: 1, units: 1 }, end] {
+            assert_eq!(units_to_bytes_from("a🦌", known, 1), Ok(1));
+            assert_eq!(units_to_bytes_from("a🦌", known, 2), INSIDE);
+            assert_eq!(units_to_bytes_from("a🦌", known, 3), Ok(5));
+            assert_eq!(units_to_bytes_from("a🦌", known, 4), OUT);
+            assert_eq!(units_to_bytes_from("a🦌", known, usize::MAX), OUT);
+            assert_eq!(bytes_to_units_from("a🦌", known, 1), Ok(1));
+            assert_eq!(bytes_to_units_from("a🦌", known, 3), INSIDE);
+            assert_eq!(bytes_to_units_from("a🦌", known, 5), Ok(3));
+            assert_eq!(bytes_to_units_from("a🦌", known, 6), OUT);
+            assert_eq!(bytes_to_units_from("a🦌", known, usize::MAX), OUT);
+        }
     }
 
     /// Protects the conversions on a large text: a position far into a long line, and far into

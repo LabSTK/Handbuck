@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use serde::Deserialize;
 
-use super::positions::{PositionError, Positions, units_in};
+use super::positions::{Known, PositionError, bytes_to_units_from, units_in, units_to_bytes_from};
 use super::text::Document;
 use super::{OPERATIONS_REMEMBERED, SIZE_LIMIT};
 
@@ -221,6 +221,11 @@ impl Document {
         self.check_range(&range)?;
         check_text(text)?;
         self.check_size(range.len(), text.len())?;
+        let start_in_units = match start_in_units {
+            Some(units) => units,
+            None => bytes_to_units_from(&self.text, self.known, range.start)
+                .map_err(OperationError::Position)?,
+        };
         let removed = self.text[range.clone()].to_string();
         let in_bytes = Applied {
             start: range.start,
@@ -228,13 +233,19 @@ impl Document {
             inserted: text.len(),
         };
         let in_units = Applied {
-            start: start_in_units.unwrap_or_else(|| units_in(&self.text[..range.start])),
+            start: start_in_units,
             removed: units_in(&removed),
             inserted: units_in(text),
         };
         self.text.replace_range(range.clone(), text);
         self.revision += 1;
         self.remember(in_bytes, in_units);
+        // The end of what was put in is where typing goes on. The text before it is settled,
+        // so the place is known in both units.
+        self.known = Known {
+            bytes: range.start + text.len(),
+            units: start_in_units + in_units.inserted,
+        };
         Ok(Change {
             applied: in_bytes,
             inverse: Replacement {
@@ -269,11 +280,17 @@ impl Document {
         }
         let units = self.moved_to_now(operation.start, operation.end, operation.revision, true)?;
         let range = {
-            let positions = Positions::of(&self.text);
-            let ends = [
-                positions.units_to_bytes(units.start),
-                positions.units_to_bytes(units.end),
-            ];
+            // Converted from the place the document knows, and the end from the start: the
+            // text between is read, not the whole document.
+            let start = units_to_bytes_from(&self.text, self.known, units.start);
+            let end_from = match start {
+                Ok(bytes) => Known {
+                    bytes,
+                    units: units.start,
+                },
+                Err(_) => self.known,
+            };
+            let ends = [start, units_to_bytes_from(&self.text, end_from, units.end)];
             // Out of range is said before inside a character, whichever end it is.
             if ends.contains(&Err(PositionError::OutOfRange)) {
                 return Err(OperationError::Position(PositionError::OutOfRange));
@@ -350,6 +367,13 @@ impl Document {
         text.push_str(&self.text[at..]);
         self.text = text;
         self.revision += replacements.len() as u64;
+        // The text before the first replacement is as it was, so its start is a known place.
+        if let Some((in_bytes, in_units)) = applied.first() {
+            self.known = Known {
+                bytes: in_bytes.start,
+                units: in_units.start,
+            };
+        }
         // The last one applied is the first replacement, so they are remembered in that order.
         let remembered = applied.len().min(OPERATIONS_REMEMBERED);
         for (in_bytes, in_units) in applied[..remembered].iter().rev() {
@@ -362,6 +386,7 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::positions::Positions;
     use crate::document::{OPERATIONS_REMEMBERED, SIZE_LIMIT};
 
     fn document(text: &str) -> Document {
@@ -396,6 +421,11 @@ mod tests {
             author: "you".to_string(),
             revision,
         }
+    }
+
+    /// The same under a name that a closure called `in_units` does not hide.
+    fn in_units_of(start: u64, end: u64, text: &str, revision: u64) -> OperationInUnits {
+        in_units(start, end, text, revision)
     }
 
     fn applied(start: usize, removed: usize, inserted: usize) -> Applied {
@@ -769,6 +799,59 @@ mod tests {
             .apply_in_units(&in_units(2, 1, "x", 1))
             .expect_err("backwards");
         assert_eq!(error.code(), "position_out_of_range");
+    }
+
+    /// Protects T2 and speed (finding 6 of the review of 0.1.2): the document converts the
+    /// positions of an operation from the place where the last one ended, forwards or
+    /// backwards, and not from a table of the whole text. Operations far apart in a text of
+    /// 30 KB, across the `Bridge` in units and inside the core in bytes, land where a table of
+    /// the whole text puts them.
+    #[test]
+    fn operations_far_apart_are_converted_from_where_the_last_one_ended() {
+        let original: String = (0..2000).map(|line| format!("é🦌 w{line} \r\n")).collect();
+        let mut document = document(&original);
+        let mut expected = original.clone();
+        // Far on, a line back, far back, a line on, the last line, the first, the middle.
+        for (step, line) in [1500, 1499, 3, 4, 1999, 0, 1000, 1001]
+            .into_iter()
+            .enumerate()
+        {
+            let word = format!("w{line} ");
+            let start = expected.find(&word).expect("the word of the line");
+            let range = start..start + word.len() - 1;
+            let revision = document.revision();
+            if step % 3 == 2 {
+                document
+                    .apply(&operation(range.clone(), "é", revision))
+                    .expect("an operation in bytes");
+                expected.replace_range(range, "é");
+            } else {
+                let table = Positions::of(&expected);
+                let in_units = |bytes: usize| table.bytes_to_units(bytes).expect("units") as u64;
+                document
+                    .apply_in_units(&in_units_of(
+                        in_units(range.start),
+                        in_units(range.end),
+                        "🦌",
+                        revision,
+                    ))
+                    .expect("an operation in units");
+                expected.replace_range(range, "🦌");
+            }
+            assert!(document.text() == expected, "after line {line}");
+        }
+        // Between the two units of a deer far back, and past the end: refused as ever.
+        let revision = document.revision();
+        let error = document
+            .apply_in_units(&in_units_of(2, 2, "x", revision))
+            .expect_err("inside a character");
+        assert_eq!(error.code(), "position_inside_a_character");
+        let past = units_in(&expected) as u64 + 1;
+        let error = document
+            .apply_in_units(&in_units_of(0, past, "x", revision))
+            .expect_err("past the end");
+        assert_eq!(error.code(), "position_out_of_range");
+        assert!(document.text() == expected);
     }
 
     /// Protects the authors: `you` and `outside` are known; anything else is refused with
