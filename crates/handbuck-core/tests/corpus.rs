@@ -8,8 +8,8 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::{
-    Counted, check_blocks, check_operation, comparing_and_applying_gives_the_new_list,
-    conflicts_are_where_outsides_text_stands, every_block, the_difference_gives_the_new_text,
+    Counted, check_blocks, check_operation, comparing_and_applying_gives_the_new_list, every_block,
+    merging_with_an_unchanged_side_gives_the_other, the_difference_gives_the_new_text,
 };
 use handbuck_core::document::{Document, LineEnding, parse};
 
@@ -108,7 +108,8 @@ fn check_document(parts: &[String], file: &Path) -> usize {
 
     // A variant against the document it was made from: the difference gives the variant, the
     // comparison of the two block lists gives the variant's list, and a merge of the variant
-    // with the document unchanged on the other side is the variant.
+    // with the document unchanged on the other side is the variant, from either side and
+    // without a conflict. The merged text is compared (finding 5 of the review of 0.1.2).
     if parts.first().is_some_and(|first| first == "variants") {
         let original = read(
             &parts[2..]
@@ -117,7 +118,7 @@ fn check_document(parts: &[String], file: &Path) -> usize {
         );
         the_difference_gives_the_new_text(&original, &text);
         comparing_and_applying_gives_the_new_list(&original, &text, &mut Counted(0));
-        conflicts_are_where_outsides_text_stands(&original, &text, &original);
+        merging_with_an_unchanged_side_gives_the_other(&original, &text);
     }
     edited
 }

@@ -10,12 +10,37 @@ use handbuck_core::document::{
 };
 use proptest::test_runner::{Config, RngSeed};
 
+/// The seed of the property tests, and of a fuzz run that is handed no other.
+const SEED: u64 = 20_261_229;
+
+/// The variable a fuzz run reads its seed from.
+const FUZZ_SEED: &str = "HANDBUCK_FUZZ_SEED";
+
 /// How the property tests are run: a fixed seed, so that every run tries the same cases, and
 /// nothing written to disk.
 pub fn cases(count: u32) -> Config {
+    seeded(count, SEED)
+}
+
+/// How the fuzz runs are run: with the seed that is handed in from outside, in the variable
+/// `HANDBUCK_FUZZ_SEED`, so that a run can try texts no run tried before; without one, with the
+/// fixed seed. `cargo xtask slow-check` hands a new one in each time and prints it. The seed is
+/// printed here too, where a failing test shows it: the same seed repeats the same texts.
+pub fn fuzz_cases(count: u32) -> Config {
+    let seed = match std::env::var(FUZZ_SEED) {
+        Ok(given) => given
+            .parse()
+            .unwrap_or_else(|_| panic!("{FUZZ_SEED} is {given:?}, which is no whole number")),
+        Err(_) => SEED,
+    };
+    eprintln!("this fuzz run has the seed {seed}; {FUZZ_SEED}={seed} repeats it");
+    seeded(count, seed)
+}
+
+fn seeded(count: u32, seed: u64) -> Config {
     Config {
         cases: count,
-        rng_seed: RngSeed::Fixed(20_261_229),
+        rng_seed: RngSeed::Fixed(seed),
         failure_persistence: None,
         ..Config::default()
     }

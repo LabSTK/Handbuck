@@ -64,6 +64,13 @@ cargo xtask build
 
 So far the desktop app is built on macOS only.
 
+The fuzz runs of `slow-check` try new texts each time: the command takes a seed from the clock,
+prints it and hands it to the tests. To repeat a run, give it that seed:
+
+```bash
+HANDBUCK_FUZZ_SEED=123456789 cargo xtask slow-check
+```
+
 ### The two builds
 
 | Build | What it holds | Where | Built by |

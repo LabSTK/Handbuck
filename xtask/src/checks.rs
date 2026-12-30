@@ -23,6 +23,22 @@ fn test_arguments(speed: Speed) -> Vec<&'static str> {
     arguments
 }
 
+/// The variable the fuzz runs of the core read their seed from.
+const FUZZ_SEED: &str = "HANDBUCK_FUZZ_SEED";
+
+/// The seed of the fuzz runs. It is the one the command was given, so that a run can be
+/// repeated; without one it is taken from the clock, so that every slow check tries texts no
+/// check tried before. The tests themselves read no clock: the seed is handed to them.
+fn fuzz_seed(given: Option<&str>, clock: u128) -> Result<u64, String> {
+    match given {
+        Some(given) => given
+            .parse()
+            .map_err(|_| format!("{FUZZ_SEED} is {given:?}, which is no whole number")),
+        // Nine digits: enough for a new one each time, and short enough to type again.
+        None => u64::try_from(clock % 1_000_000_000).map_err(|error| error.to_string()),
+    }
+}
+
 /// `cargo xtask check`
 pub fn check() -> Outcome {
     let mut steps = Steps::default();
@@ -148,7 +164,16 @@ fn check_steps(steps: &mut Steps, speed: Speed) -> Outcome {
         let mut command = cargo();
         command.args(test_arguments(speed));
         if speed == Speed::Slow {
+            let given = std::env::var(FUZZ_SEED).ok();
+            let clock = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_nanos());
+            let seed = fuzz_seed(given.as_deref(), clock)?;
+            println!(
+                "the fuzz runs have the seed {seed}: {FUZZ_SEED}={seed} cargo xtask slow-check repeats them"
+            );
             command.env("HANDBUCK_SLOW_CHECK", "1");
+            command.env(FUZZ_SEED, seed.to_string());
         }
         run("cargo test", &mut command)
     })
@@ -157,6 +182,19 @@ fn check_steps(steps: &mut Steps, speed: Speed) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Protects the fuzz runs (the small things of the review of 0.1.2): a slow check hands
+    /// them a new seed each time, and the seed it was given when a run is to be repeated. A
+    /// seed that is no whole number is an error, not a run with another seed.
+    #[test]
+    fn the_fuzz_seed_is_the_given_one_or_a_new_one() {
+        assert_eq!(fuzz_seed(Some("42"), 7), Ok(42));
+        assert_eq!(fuzz_seed(None, 1_234_567_890_123), Ok(567_890_123));
+        assert_ne!(fuzz_seed(None, 1), fuzz_seed(None, 2));
+        assert!(fuzz_seed(Some("forty-two"), 7).is_err());
+        assert!(fuzz_seed(Some("-1"), 7).is_err());
+        assert!(fuzz_seed(Some(""), 7).is_err());
+    }
 
     /// Protects the split between the two commands: tests marked slow are asked for by
     /// `slow-check` and never by `check`.
