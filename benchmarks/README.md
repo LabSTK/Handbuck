@@ -118,8 +118,9 @@ fails on a busy machine is run again on an idle one before anything is concluded
 (the owner, 2026-12-30). Such a step is reported when a frame of the screen is drawn, so it
 lands on a frame and nowhere between two. The page's first line runs about 3 ms before the first
 frame of a screen at 60 Hz is due. A visit that makes that frame reports its shell at about
-34 ms, one that misses it at about 51, and every later step moves with it. Right after the heavy
-steps of `slow-check` every visit of a run missed it; on the rested machine every visit made it
+34 ms, one that misses it at about 51, and every later step moves with it. Of eight measurements of
+0.1.3 in one evening, four made the frame and four missed it; right after a build or the slow
+tests it was missed more often than not, and on a machine that had rested it was made every time
 (`docs/speed.md`, 0.1.3). The spread of ten visits, 4 to 12 ms, does not hold such a step.
 
 So for the painted steps of the page in Chrome (`page.*.shell` and `page.*.version`) **the noise
