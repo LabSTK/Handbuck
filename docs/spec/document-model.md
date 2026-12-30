@@ -333,16 +333,26 @@ do:
 1. Both texts are cut into lines, with a line's ending counted as part of it.
 2. Lines that are equal at the start of both are matched, then lines that are equal at the end of
    what is left.
-3. In what is left, the lines that appear exactly once in each text and are equal are candidates;
-   the longest set of them that is in the same order in both is matched, and the stretches
-   between matched lines are treated by steps 2 and 3 again.
-4. A stretch with no candidate is one replacement.
+3. What is left is a stretch of each text. It is searched: the lines that appear exactly once
+   in each of the two stretches and are equal are candidates; the longest set of them that is in
+   the same order in both is matched, and the stretches between matched lines are treated by
+   steps 2 and 3 again. They are treated in turn: first every stretch that the whole texts
+   leave, in the order of the text, then every stretch that those leave, and so on.
+4. A stretch with no candidate is one replacement. So is a stretch that may not be searched any
+   more. Searching is what costs, so it is counted: each search adds the lines of its stretch,
+   in both texts, to a count, and a stretch is searched only while the count, with its own
+   lines, stays at or under **16 times the lines of both texts together**.
 5. Each replacement is narrowed: first by the bytes it has in common at its start, then by the
    bytes it has in common at the end of what is left, each cut back to a character boundary.
 
-So a new paragraph between two others is found as an insertion just before the later one. The
-work grows with the size of the texts and not with its square, also for two texts with nothing in
-common. It is a difference that is true, not one that is promised to be the smallest.
+So a new paragraph between two others is found as an insertion just before the later one.
+
+**The work grows with the size of the texts and not with its square.** That holds for two texts
+with nothing in common, which are one stretch with no candidate. It also holds for two texts
+built so that every search matches a line or two and leaves nearly all of its stretch to be
+searched again: there the count of step 4 runs out, and what is not yet searched becomes fewer
+and larger replacements. It is a difference that is true, not one that is promised to be the
+smallest.
 
 ## Merging
 
@@ -381,6 +391,10 @@ that are equal merge to that text with no conflict. A side that is equal to the 
 the other side. A conflict covers every region its group claimed, which is more than one block
 when a replacement ran across several.
 
+Where a difference came out coarser because its count ran out (step 4 of the difference), a
+replacement covers more lines than changed and claims more regions. Such texts merge with more
+conflicts, and with nothing of either side lost.
+
 A new paragraph with a blank line between it and its neighbours claims no block, so it does
 not conflict with a change to a neighbour. A line put directly above or below a paragraph
 becomes part of that paragraph, so it is a change to it.
@@ -399,6 +413,7 @@ crosses the `Bridge`.
 | Nesting | 100 levels | The document opens; what is deeper is one `too_deep` block | `nesting_too_deep`, on that block. The limit is a constant of the core |
 | Encoding | UTF-8, without NUL | It is not made | `not_a_text_document` |
 | Operations remembered for moving | 1,024 | An older operation is refused | `revision_too_old` |
+| Searching for a difference | 16 times the lines of both texts | What is not yet searched is one replacement for each stretch | None: the difference is still true. The limit is a constant of the core |
 
 The code is for the interface, which turns it into a sentence from the catalogue of messages and
 names the file. The core never writes a sentence, and no code carries any content of a document.

@@ -1,9 +1,10 @@
 //! The difference between two texts, as replacements against the first. See "The difference
 //! between two texts" in `docs/spec/document-model.md`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::ops::Range;
 
+use super::DIFFERENCE_SEARCH_LIMIT;
 use super::operation::Replacement;
 use super::order::longest_rising;
 use super::positions::after_line_ending;
@@ -34,11 +35,26 @@ impl<'a> Lines<'a> {
 /// A stretch of lines of the old text and the stretch of the new text that stands for it.
 type Stretch = (Range<usize>, Range<usize>);
 
-/// The stretches of lines that differ, in ascending order. Steps 2 to 4 of the specification.
-fn stretches_that_differ(old: &[&str], new: &[&str]) -> Vec<Stretch> {
+/// What finding a difference cost. No test can hold a time, so the work is held by this count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Searched {
+    /// The lines of both texts together.
+    pub lines: usize,
+    /// The lines of every stretch that was searched for candidates, in both texts, added up.
+    pub lines_searched: usize,
+}
+
+/// The stretches of lines that differ, in ascending order, and how many lines were searched
+/// to find them. Steps 2 to 4 of the specification.
+fn stretches_that_differ(old: &[&str], new: &[&str]) -> (Vec<Stretch>, usize) {
+    // Searching is what costs. It is held to a multiple of the lines of both texts, so that
+    // the work grows with the size of the texts and not with its square.
+    let may_search = DIFFERENCE_SEARCH_LIMIT.saturating_mul(old.len() + new.len());
+    let mut searched = 0usize;
     let mut differ: Vec<Stretch> = Vec::new();
-    let mut waiting: Vec<Stretch> = vec![(0..old.len(), 0..new.len())];
-    while let Some((mut in_old, mut in_new)) = waiting.pop() {
+    // In turn: every stretch that the whole texts leave, then every stretch those leave.
+    let mut waiting: VecDeque<Stretch> = VecDeque::from([(0..old.len(), 0..new.len())]);
+    while let Some((mut in_old, mut in_new)) = waiting.pop_front() {
         // 2. Lines that are equal at the start, then at the end of what is left.
         while !in_old.is_empty() && !in_new.is_empty() && old[in_old.start] == new[in_new.start] {
             (in_old.start, in_new.start) = (in_old.start + 1, in_new.start + 1);
@@ -50,17 +66,23 @@ fn stretches_that_differ(old: &[&str], new: &[&str]) -> Vec<Stretch> {
         if in_old.is_empty() && in_new.is_empty() {
             continue;
         }
+        // 4. A stretch of one text only has no candidate: it is one replacement. So is a
+        //    stretch that may not be searched any more.
+        let lines = in_old.len() + in_new.len();
+        if in_old.is_empty() || in_new.is_empty() || searched + lines > may_search {
+            differ.push((in_old, in_new));
+            continue;
+        }
+        searched += lines;
         // 3. Lines that appear exactly once in each stretch and are equal.
         let mut seen: BTreeMap<&str, [(usize, usize); 2]> = BTreeMap::new();
-        if !in_old.is_empty() && !in_new.is_empty() {
-            for at in in_old.clone() {
-                let entry = seen.entry(old[at]).or_default();
-                entry[0] = (entry[0].0 + 1, at);
-            }
-            for at in in_new.clone() {
-                if let Some(entry) = seen.get_mut(new[at]) {
-                    entry[1] = (entry[1].0 + 1, at);
-                }
+        for at in in_old.clone() {
+            let entry = seen.entry(old[at]).or_default();
+            entry[0] = (entry[0].0 + 1, at);
+        }
+        for at in in_new.clone() {
+            if let Some(entry) = seen.get_mut(new[at]) {
+                entry[1] = (entry[1].0 + 1, at);
             }
         }
         let mut candidates: Vec<(usize, usize)> = seen
@@ -78,13 +100,13 @@ fn stretches_that_differ(old: &[&str], new: &[&str]) -> Vec<Stretch> {
         let (mut old_at, mut new_at) = (in_old.start, in_new.start);
         for place in longest_rising(&places) {
             let (matched_old, matched_new) = candidates[place];
-            waiting.push((old_at..matched_old, new_at..matched_new));
+            waiting.push_back((old_at..matched_old, new_at..matched_new));
             (old_at, new_at) = (matched_old + 1, matched_new + 1);
         }
-        waiting.push((old_at..in_old.end, new_at..in_new.end));
+        waiting.push_back((old_at..in_old.end, new_at..in_new.end));
     }
     differ.sort_unstable_by_key(|(in_old, in_new)| (in_old.start, in_new.start));
-    differ
+    (differ, searched)
 }
 
 /// How many bytes two texts have in common at their start, cut back to a character boundary.
@@ -117,23 +139,44 @@ fn common_end(old: &str, new: &str) -> usize {
 /// The difference by whole lines, before any replacement is narrowed: each replaces a stretch
 /// of lines of `old`, or stands between two lines, and its text is whole lines of `new`.
 pub(crate) fn difference_by_lines(old: &str, new: &str) -> Vec<Replacement> {
-    if old == new {
-        return Vec::new();
-    }
+    by_lines(old, new).0
+}
+
+fn by_lines(old: &str, new: &str) -> (Vec<Replacement>, Searched) {
     let (old_lines, new_lines) = (Lines::of(old), Lines::of(new));
-    stretches_that_differ(&old_lines.lines, &new_lines.lines)
+    let lines = old_lines.lines.len() + new_lines.lines.len();
+    if old == new {
+        let nothing = Searched {
+            lines,
+            lines_searched: 0,
+        };
+        return (Vec::new(), nothing);
+    }
+    let (stretches, lines_searched) = stretches_that_differ(&old_lines.lines, &new_lines.lines);
+    let replacements = stretches
         .into_iter()
         .map(|(in_old, in_new)| Replacement {
             range: old_lines.starts[in_old.start]..old_lines.starts[in_old.end],
             text: new[new_lines.starts[in_new.start]..new_lines.starts[in_new.end]].to_string(),
         })
-        .collect()
+        .collect();
+    let searched = Searched {
+        lines,
+        lines_searched,
+    };
+    (replacements, searched)
 }
 
 /// The replacements that turn `old` into `new`: in ascending order, not overlapping or
 /// touching, between characters. Applied to `old` they give `new`, byte for byte.
 pub fn difference(old: &str, new: &str) -> Vec<Replacement> {
-    difference_by_lines(old, new)
+    difference_and_its_work(old, new).0
+}
+
+/// The difference of two texts, and what finding it cost.
+pub fn difference_and_its_work(old: &str, new: &str) -> (Vec<Replacement>, Searched) {
+    let (by_lines, searched) = by_lines(old, new);
+    let replacements = by_lines
         .into_iter()
         .filter_map(|Replacement { range, text }| {
             // 5. Narrowed by what is in common at the start, then at the end of what is left.
@@ -146,7 +189,8 @@ pub fn difference(old: &str, new: &str) -> Vec<Replacement> {
                 text: text.to_string(),
             })
         })
-        .collect()
+        .collect();
+    (replacements, searched)
 }
 
 #[cfg(test)]
@@ -278,6 +322,65 @@ mod tests {
                 .iter()
                 .all(|one| one.text == "TEXT" && one.range.len() == 4)
         );
+        // Such a difference is one search of both texts and fifty of one line each: far from
+        // the limit of sixteen times their lines.
+        let (_, searched) = difference_and_its_work(&old, &new);
+        assert_eq!(searched.lines, 10_000);
+        assert!(searched.lines_searched <= searched.lines + 100);
+        // Two equal texts are not searched at all.
+        let nothing = Searched {
+            lines: 10_000,
+            lines_searched: 0,
+        };
+        assert_eq!(difference_and_its_work(&old, &old), (Vec::new(), nothing));
+    }
+
+    /// The pair of finding 2 of the review of 0.1.2: `count` times the three lines `p`,
+    /// `u<k+1>`, `u<k>`, and the same with `q` in place of `p`. Every search matches the two
+    /// lines that appear once, at its two ends, and leaves the rest to be searched again.
+    fn searched_again_and_again(count: usize) -> (String, String) {
+        let text = |first: &str| -> String {
+            (1..=count)
+                .map(|k| format!("{first}\nu{}\nu{k}\n", k + 1))
+                .collect()
+        };
+        (text("p"), text("q"))
+    }
+
+    /// Protects T9 (finding 2 of the review of 0.1.2) and step 4 of the specification: the
+    /// lines of every search are counted, and a stretch that would take the count past sixteen
+    /// times the lines of both texts is not searched: it is one replacement.
+    #[test]
+    fn a_stretch_that_may_not_be_searched_any_more_is_one_replacement() {
+        assert_eq!(DIFFERENCE_SEARCH_LIMIT, 16);
+        let letter = |one: &Replacement| one.range.len() == 1 && one.text == "q";
+
+        // Sixty times three lines are searched to the end: thirty searches of what the one
+        // before left, and beside each two searches of one line. Every `p` is found by itself.
+        let (old, new) = searched_again_and_again(60);
+        let (replacements, searched) = difference_and_its_work(&old, &new);
+        assert_eq!(searched.lines, 360);
+        assert_eq!(searched.lines_searched, 5580);
+        assert!(searched.lines_searched <= 16 * 360);
+        assert_eq!(replacements.len(), 60);
+        assert!(replacements.iter().all(letter));
+        checked(&old, &new);
+
+        // A hundred times three lines would be searched for 15,300 lines; 9,600 are allowed.
+        // The searches from both ends inwards stop at 9,348, and the middle that is left is
+        // one replacement, between the letters that were found before it.
+        let (old, new) = searched_again_and_again(100);
+        let (replacements, searched) = difference_and_its_work(&old, &new);
+        assert_eq!(searched.lines, 600);
+        assert_eq!(searched.lines_searched, 9348);
+        assert!(searched.lines_searched <= 16 * 600);
+        let left: Vec<usize> = (0..replacements.len())
+            .filter(|at| !letter(&replacements[*at]))
+            .collect();
+        assert_eq!(left, vec![replacements.len() / 2]);
+        assert_eq!(replacements.len(), 39);
+        assert!(replacements[19].range.len() > 600);
+        checked(&old, &new);
     }
 
     /// Protects T9: two large texts with nothing in common are one replacement, found without

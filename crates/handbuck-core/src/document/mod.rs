@@ -15,7 +15,7 @@ mod text;
 pub use blocks::{Block, BlockKind, Fingerprint, Parsed, parse};
 pub use case::run_edit_case;
 pub use compare::{Answer, BlockKey, Compared, Comparison, Held, NewKeys, compare, hold};
-pub use difference::difference;
+pub use difference::{Searched, difference, difference_and_its_work};
 pub use merge::{Conflict, Merged, merge};
 pub use operation::{
     Applied, Author, Change, Operation, OperationError, OperationInUnits, Replacement, moved_over,
@@ -29,3 +29,6 @@ pub const SIZE_LIMIT: usize = 50 * 1024 * 1024;
 pub const NESTING_LIMIT: usize = 100;
 /// How many applied operations a document remembers, to move a late operation over them.
 pub const OPERATIONS_REMEMBERED: usize = 1024;
+/// How far a difference may search: the lines of the stretches it searches for candidates,
+/// added up, stay at or under this many times the lines of both texts together.
+pub const DIFFERENCE_SEARCH_LIMIT: usize = 16;

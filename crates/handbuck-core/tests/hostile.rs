@@ -1,12 +1,17 @@
 //! Hostile documents: files that are wrong or mean, made here and never stored. Each ends in
-//! its error or in a document that holds the properties, and none panics or takes for ever
-//! (T9). The large ones are marked slow.
+//! its error or in a document that holds the properties, and none panics (T9). No test can
+//! hold a time. Where work could grow with the square of a text's size, the work is counted
+//! and the count is held, as for the difference of two texts. The large ones are marked slow.
 
 mod common;
 
-use common::{check_blocks, check_operation, document, the_difference_gives_the_new_text};
+use common::{
+    check_blocks, check_operation, conflicts_are_where_outsides_text_stands, document,
+    merging_with_an_unchanged_side_gives_the_other, the_difference_gives_the_new_text,
+};
 use handbuck_core::document::{
-    Block, BlockKind, Document, DocumentError, SIZE_LIMIT, difference, merge, parse,
+    Block, BlockKind, DIFFERENCE_SEARCH_LIMIT, Document, DocumentError, SIZE_LIMIT, difference,
+    difference_and_its_work, merge, parse,
 };
 
 fn deepest(blocks: &[Block]) -> usize {
@@ -127,6 +132,53 @@ fn texts_built_to_be_hard_to_compare_are_compared() {
     let merged = merge(&old, &new, &half);
     assert!(!merged.conflicts.is_empty());
     assert_eq!(merge(&repeats, &turned, &repeats).text, turned);
+}
+
+/// The pair of finding 2 of the review of 0.1.2. For `k` from 1 to `count`, the old text is
+/// the three lines `p`, `u<k+1>`, `u<k>`; the new text is the same with `q` in place of `p`.
+/// Every search of such a pair matches the two lines that appear once, at its two ends, and
+/// leaves nearly all of the stretch to be searched again.
+fn a_pair_that_is_searched_again_and_again(count: usize) -> (String, String) {
+    let text = |first: &str| -> String {
+        (1..=count)
+            .map(|k| format!("{first}\nu{}\nu{k}\n", k + 1))
+            .collect()
+    };
+    (text("p"), text("q"))
+}
+
+/// Protects T9 (finding 2 of the review of 0.1.2): the work of a difference grows with the
+/// size of the texts and not with its square. No test can hold a time, so the lines that are
+/// searched are counted: on a pair of 48,000 lines each, built to be searched again and again,
+/// they stay within the limit of the specification. The difference still gives the new text,
+/// and a merge of such texts loses nothing.
+#[test]
+fn the_work_of_a_difference_does_not_grow_with_the_square_of_the_texts() {
+    let (old, new) = a_pair_that_is_searched_again_and_again(16_000);
+    let (replacements, searched) = difference_and_its_work(&old, &new);
+    assert_eq!(searched.lines, 96_000);
+    assert!(
+        searched.lines_searched <= DIFFERENCE_SEARCH_LIMIT * searched.lines,
+        "{} lines were searched in texts of {} lines: {} times as many",
+        searched.lines_searched,
+        searched.lines,
+        searched.lines_searched / searched.lines
+    );
+    // The search went on until the limit and not past it, and what it left is replacements.
+    assert!(searched.lines_searched > (DIFFERENCE_SEARCH_LIMIT - 1) * searched.lines);
+    assert!(!replacements.is_empty());
+    the_difference_gives_the_new_text(&old, &new);
+    the_difference_gives_the_new_text(&new, &old);
+
+    // Merged with a third text, such a pair gives conflicts and loses nothing of either side.
+    let outside = old.replacen("u7\n", "u7 changed outside\n", 1);
+    conflicts_are_where_outsides_text_stands(&old, &new, &outside);
+    assert!(
+        merge(&old, &new, &outside)
+            .text
+            .contains("u7 changed outside\n")
+    );
+    merging_with_an_unchanged_side_gives_the_other(&old, &new);
 }
 
 /// Protects T9 and the codes of a file that is no document: zero bytes are a document; bytes
