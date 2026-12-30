@@ -44,8 +44,14 @@ test('WorkerBridge gives each request the answer that carries its number', async
   expect(await second).toEqual(about('2.0.0'));
 });
 
-// The three ways the core in a worker cannot be reached, each with what the worker does then.
+// The ways the core in a worker cannot be reached, each with what the worker does then.
 const failures: Array<[string, (worker: StandInWorker) => void, string]> = [
+  [
+    // The owner's decision of 2026-12-30: the core stops on a sum that does not fit its number.
+    'the worker says the core stopped while it answered',
+    (worker) => worker.says('message', { id: worker.sent[0]?.id, stopped: true }),
+    'core_stopped',
+  ],
   ['the worker reports an error', (worker) => worker.says('error'), 'worker_failed'],
   [
     'the worker says the WebAssembly did not start',

@@ -28,6 +28,7 @@ export class CoreUnreachable extends Error {
     readonly reason:
       | 'worker_failed'
       | 'core_did_not_start'
+      | 'core_stopped'
       | 'unreadable_answer'
       | 'shell_call_failed'
       /** A test said so, through `FakeBridge`. */

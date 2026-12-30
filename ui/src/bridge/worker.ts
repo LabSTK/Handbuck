@@ -20,9 +20,10 @@ interface Waiting {
  * page's own thread stays free for drawing and typing.
  *
  * The worker is sent `{ id, request }` and answers `{ id, response }`, both with JSON text. When
- * it reports an error, says that the WebAssembly did not start (`{ failed: true }`), or sends
- * anything else, the core cannot be reached: every request that waits is rejected, and every
- * later one at once.
+ * it reports an error, says that the WebAssembly did not start (`{ failed: true }`) or that the
+ * core stopped while it answered (`{ stopped: true }`), or sends anything else, the core cannot
+ * be reached: every request that waits is rejected, and every later one at once. What a core
+ * that stopped still holds is not trusted.
  */
 export class WorkerBridge implements Bridge {
   private readonly waiting = new Map<number, Waiting>();
@@ -58,9 +59,14 @@ export class WorkerBridge implements Bridge {
   /** The answer a message of the worker carries, with the request that waits for it, or why it is none. */
   private answerIn(
     message: unknown,
-  ): { id: number; waiting: Waiting; response: Response } | 'core_did_not_start' | 'unreadable_answer' {
+  ):
+    | { id: number; waiting: Waiting; response: Response }
+    | 'core_did_not_start'
+    | 'core_stopped'
+    | 'unreadable_answer' {
     const said = typeof message === 'object' && message !== null ? (message as Record<string, unknown>) : {};
     if (said.failed === true) return 'core_did_not_start';
+    if (said.stopped === true) return 'core_stopped';
     const waiting = typeof said.id === 'number' ? this.waiting.get(said.id) : undefined;
     if (typeof said.id !== 'number' || !waiting || typeof said.response !== 'string') return 'unreadable_answer';
     try {

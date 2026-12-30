@@ -276,11 +276,53 @@ fn release_checks() -> Outcome {
         path(["tests", "built", "starts-normally.test.mjs"]),
         path(["tests", "built", "core-cannot-be-reached.test.mjs"]),
         path(["tests", "built", "names-no-folder-of-the-builder.test.mjs"]),
+        path(["tests", "built", "checks-the-cores-arithmetic.test.mjs"]),
     ];
     let mut command = node();
     command.arg("--test").args(tests);
     command.env("HANDBUCK_BUILD", Build::Release.name());
     run("the tests of the release build", &mut command)
+}
+
+/// The two profiles a build that ships is compiled with: the desktop app's, and the page's core.
+const PROFILES_THAT_SHIP: [&str; 2] = ["release", "wasm-release"];
+
+/// Why a manifest does not make the builds that ship check the core's arithmetic; empty when it
+/// does. The owner decided on 2026-12-30 that a sum which does not fit its number stops the
+/// core in the app and in the page, as it does in the tests, and never wraps into another number.
+fn profiles_without_checked_arithmetic(manifest: &str) -> Vec<String> {
+    PROFILES_THAT_SHIP
+        .iter()
+        .filter_map(|profile| {
+            let header = format!("[profile.{profile}.package.handbuck-core]");
+            let mut inside = false;
+            let mut set = false;
+            for line in manifest.lines().map(str::trim) {
+                if line.starts_with('[') {
+                    inside = line == header;
+                } else if inside
+                    && let Some((key, value)) = line.split_once('=')
+                    && key.trim() == "overflow-checks"
+                {
+                    set = value.trim() == "true";
+                }
+            }
+            (!set).then(|| format!("Cargo.toml: {header} does not set overflow-checks = true"))
+        })
+        .collect()
+}
+
+/// A step of `cargo xtask check`: both builds that ship check the core's arithmetic.
+pub fn the_core_checks_its_arithmetic() -> Outcome {
+    let file = path(["Cargo.toml"]);
+    let manifest =
+        std::fs::read_to_string(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+    let missing = profiles_without_checked_arithmetic(&manifest);
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(missing.join("\n"))
+    }
 }
 
 /// `cargo xtask benchmark`: measures what `cargo xtask build` left in `dist/debug/`. It opens the
@@ -332,6 +374,62 @@ mod tests {
                 "--remap-path-prefix=/work/handbuck=/handbuck",
             ]
         );
+    }
+
+    /// Protects T2 (the owner's decision of 2026-12-30): the app and the page's core are both
+    /// compiled with overflow checks for the core. A manifest that leaves the setting out for
+    /// either, switches it off, or sets it for another crate, fails the check.
+    #[test]
+    fn a_build_that_ships_without_checked_arithmetic_fails_the_check() {
+        let section = |profile: &str, setting: &str| {
+            format!("[profile.{profile}.package.handbuck-core]\n{setting}\n\n")
+        };
+        let on = "overflow-checks = true";
+        let both = format!(
+            "[profile.release]\nlto = true\n\n{}{}",
+            section("release", on),
+            section("wasm-release", on)
+        );
+        assert_eq!(
+            profiles_without_checked_arithmetic(&both),
+            Vec::<String>::new()
+        );
+
+        let only_the_app = format!(
+            "{}[profile.wasm-release]\ninherits = \"release\"\n",
+            section("release", on)
+        );
+        assert_eq!(
+            profiles_without_checked_arithmetic(&only_the_app),
+            [
+                "Cargo.toml: [profile.wasm-release.package.handbuck-core] does not set overflow-checks = true"
+            ]
+        );
+        let off = format!(
+            "{}{}",
+            section("release", "overflow-checks = false"),
+            section("wasm-release", on)
+        );
+        assert_eq!(profiles_without_checked_arithmetic(&off).len(), 1);
+        let another_crate = format!(
+            "{}[profile.release.package.pulldown-cmark]\n{on}\n",
+            section("wasm-release", on)
+        );
+        assert_eq!(profiles_without_checked_arithmetic(&another_crate).len(), 1);
+        let commented = format!(
+            "{}{}",
+            section("release", "# overflow-checks = true"),
+            section("wasm-release", on)
+        );
+        assert_eq!(profiles_without_checked_arithmetic(&commented).len(), 1);
+        assert_eq!(profiles_without_checked_arithmetic("").len(), 2);
+    }
+
+    /// Protects T2: the manifest of this repository makes both builds check the core's
+    /// arithmetic.
+    #[test]
+    fn the_manifest_of_the_repository_checks_the_cores_arithmetic() {
+        assert_eq!(the_core_checks_its_arithmetic(), Ok(()));
     }
 
     /// Protects the build from the pitfall named in P00: the tool that prepares the WebAssembly

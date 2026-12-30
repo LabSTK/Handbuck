@@ -45,15 +45,19 @@ developer, not a message for a person.
 |---|---|---|
 | `worker_failed` | `WorkerBridge` | The worker reports an error: its script cannot be loaded, or something in it failed |
 | `core_did_not_start` | `WorkerBridge` | The worker says the WebAssembly did not start: it cannot be loaded, or is not what the worker was built with |
+| `core_stopped` | `WorkerBridge` | The worker says the core stopped while it answered (`{ id, stopped: true }`). The core stops when it cannot go on, above all on a sum that does not fit its number: the builds that ship check the core's arithmetic ([decision 0004](../adr/0004-the-core-checks-its-arithmetic-in-the-builds-that-ship.md)). What it still holds is not trusted, so every later request is rejected too |
 | `unreadable_answer` | `WorkerBridge`, `TauriBridge` | What came back is no answer: it cannot be read, is not JSON, or answers a request nobody made |
 | `shell_call_failed` | `TauriBridge` | Tauri's call to the shell failed |
 | `scripted` | `FakeBridge` | A test said so |
 
 This is not part of the contract below, which runs against a core that is there. It is tested for
 each bridge by itself (`ui/src/bridge/worker.test.ts` on a stand-in for the worker,
-`tauri.test.ts`, `fake.test.ts`), and for the built page with its WebAssembly refused and with its
-worker's script refused (`tests/built/core-cannot-be-reached.test.mjs`). The built desktop app is
-not tested for it: its core is linked into the program, and no test can take it away.
+`tauri.test.ts`, `fake.test.ts`), for what the worker sends when its core stops
+(`core.answer.test.ts`, on a stand-in for the core), and for the built page with its WebAssembly
+refused and with its worker's script refused (`tests/built/core-cannot-be-reached.test.mjs`). The
+built desktop app is not tested for it: its core is linked into the program, and no test can
+take it away. **A core that stops in the desktop app ends the app**: the program is built to end
+on what it cannot go on from, and there is nothing left to answer with.
 
 ## Messages
 

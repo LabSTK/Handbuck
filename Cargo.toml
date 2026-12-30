@@ -47,3 +47,14 @@ strip = true
 [profile.wasm-release]
 inherits = "release"
 opt-level = "s"
+
+# The core counts positions in a person's text. In the builds that ship, as in the tests, a sum
+# that does not fit its number stops the core. It never wraps into another number, and with it
+# another place in the text (the owner, 2026-12-30; decision record 0004). The page's profile
+# would take the setting from the app's; it is written for both, and `cargo xtask check` holds
+# both.
+[profile.release.package.handbuck-core]
+overflow-checks = true
+
+[profile.wasm-release.package.handbuck-core]
+overflow-checks = true

@@ -4,7 +4,9 @@
 //! long or opens windows: it builds the app and the page, drives both, and measures them.
 //! A test is slow by a marker, not by its name: in Rust `#[ignore = "slow"]`.
 
-use crate::building::{Build, benchmark, build_steps, core_as_webassembly, interface};
+use crate::building::{
+    Build, benchmark, build_steps, core_as_webassembly, interface, the_core_checks_its_arithmetic,
+};
 use crate::tools::{Outcome, Steps, cargo, node, npm_tool, path, run};
 use crate::{layers, licences, types};
 
@@ -80,6 +82,10 @@ fn check_steps(steps: &mut Steps, speed: Speed) -> Outcome {
     steps.step("the message types of the two sides agree", types::check)?;
     steps.step("the layer rules", layers::check)?;
     steps.step("licences and NOTICE", licences::check)?;
+    steps.step(
+        "the builds that ship check the core's arithmetic",
+        the_core_checks_its_arithmetic,
+    )?;
     steps.step("Rust formatting", || {
         run("cargo fmt", cargo().args(["fmt", "--all", "--check"]))
     })?;
