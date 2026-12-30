@@ -296,6 +296,10 @@ mod tests {
         assert_eq!(checked("xéy\n", "xèy\n"), vec![replace(1..3, "è")]);
         // The deer and the dog share three bytes at the start.
         assert_eq!(checked("a🦌b", "a🐕b"), vec![replace(1..5, "🐕")]);
+        // "é" and "©" share their last byte (finding 4 of the review of 0.1.2). The end that
+        // two texts share is not cut inside a character either.
+        assert_eq!(checked("xé\n", "x©\n"), vec![replace(1..3, "©")]);
+        assert_eq!(checked("xé", "x©"), vec![replace(1..3, "©")]);
         // A line ending that changes is the difference; the line's words are not.
         assert_eq!(checked("a\nb\n", "a\r\nb\n"), vec![replace(1..1, "\r")]);
     }

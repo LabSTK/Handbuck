@@ -341,6 +341,58 @@ mod tests {
         assert_eq!(conflicts.len(), 1);
     }
 
+    /// Protects T4 (finding 4 of the review of 0.1.2): a line put between two blocks that
+    /// touch runs into both, so it is a change to both, and conflicts with a change to either.
+    #[test]
+    fn a_line_between_two_blocks_that_touch_is_a_change_to_both() {
+        let (base, inside) = ("# h\npara\n", "# h\nline\npara\n");
+        let (text, conflicts) = with_conflicts(base, inside, "# h\npara changed\n");
+        assert_eq!(text, "# h\npara changed\n");
+        assert_eq!(
+            conflicts,
+            vec![pair("# h\npara changed\n", "# h\nline\npara\n")]
+        );
+        let (text, conflicts) = with_conflicts(base, inside, "# changed\npara\n");
+        assert_eq!(text, "# changed\npara\n");
+        assert_eq!(
+            conflicts,
+            vec![pair("# changed\npara\n", "# h\nline\npara\n")]
+        );
+    }
+
+    /// Protects T4 (finding 4 of the review of 0.1.2): with Windows line endings, and with a
+    /// `\r` alone, a line put directly above or below a block is a change to that block, as it
+    /// is with `\n`.
+    #[test]
+    fn a_line_that_runs_into_a_block_is_a_change_to_it_with_every_line_ending() {
+        for ending in ["\r\n", "\r", "\n"] {
+            let with = |text: &str| text.replace('\n', ending);
+            let (text, conflicts) = with_conflicts(
+                &with("A\n\nB\n"),
+                &with("A\n\nabove\nB\n"),
+                &with("A\n\nB2\n"),
+            );
+            assert_eq!(text, with("A\n\nB2\n"), "{ending:?}");
+            assert_eq!(
+                conflicts,
+                vec![pair(&with("B2\n"), &with("above\nB\n"))],
+                "{ending:?}"
+            );
+
+            let (text, conflicts) = with_conflicts(
+                &with("A\n\nB\n"),
+                &with("A2\n\nB\n"),
+                &with("A\nbelow\n\nB\n"),
+            );
+            assert_eq!(text, with("A\nbelow\n\nB\n"), "{ending:?}");
+            assert_eq!(
+                conflicts,
+                vec![pair(&with("A\nbelow\n"), &with("A2\n"))],
+                "{ending:?}"
+            );
+        }
+    }
+
     /// Protects the owner's decision of 2026-12-29 in the merge: a change that runs across
     /// several blocks conflicts with a change to one of them, and the conflict covers them all.
     #[test]

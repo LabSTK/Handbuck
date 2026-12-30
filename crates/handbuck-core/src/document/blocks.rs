@@ -818,11 +818,20 @@ mod tests {
             with,
             paragraph("see [a] and [b][A]\n\n[a]: /x\n\n[z]: /z\n")
         );
-        // The same bytes as another kind of block are another block.
-        assert_ne!(
-            fingerprint_of("a\n", BlockKind::Paragraph),
-            fingerprint_of("a\n===\n", BlockKind::Heading(1))
-        );
+    }
+
+    /// Protects what makes two blocks the same (findings 4 and 5 of the review of 0.1.2): the
+    /// kind is part of it. The line `[a]: /y` is a `source` block after another definition of
+    /// `a`, and a `link_definition` by itself: the same bytes, two kinds, two fingerprints.
+    #[test]
+    fn the_same_bytes_as_another_kind_of_block_are_another_block() {
+        let second = parse("[a]: /x\n[a]: /y\n");
+        assert_eq!(second.blocks[1].kind, BlockKind::Source);
+        assert_eq!(second.blocks[1].range, 8..16);
+        let alone = parse("[a]: /y\n");
+        assert_eq!(alone.blocks[0].kind, BlockKind::LinkDefinition);
+        assert_eq!(alone.blocks[0].range, 0..8);
+        assert_ne!(second.fingerprints[1], alone.fingerprints[0]);
     }
 
     /// Protects the pitfall of the brief (finding 3 of the review of 0.1.2): a name stands for

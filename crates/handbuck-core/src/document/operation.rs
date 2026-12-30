@@ -814,6 +814,91 @@ mod tests {
         assert_eq!(error, OperationError::OverlapsALaterChange);
     }
 
+    /// Protects T2 (finding 4 of the review of 0.1.2): what a document remembers of an applied
+    /// operation is where it started in units, not in bytes, also for an operation that came
+    /// in bytes and for each replacement of a difference. A deer before the place that changes
+    /// is four bytes and two units, so the two differ. A keystroke from the page that was made
+    /// one revision earlier, right after the replaced range, lands right after it.
+    #[test]
+    fn a_late_keystroke_lands_after_a_change_that_came_in_bytes() {
+        let text = "🦌 one two three";
+        let (one, three) = (replace(5..8, "1"), replace(13..18, "3"));
+        // Right after "one", in units: the deer is two, the space one, the word three.
+        let keystroke = |revision: u64| in_units(6, 6, "!", revision);
+
+        // One operation in bytes, and the keystroke made before it.
+        let mut after_one = document(text);
+        after_one
+            .apply(&operation(5..8, "1", 0))
+            .expect("an operation in bytes");
+        after_one
+            .apply_in_units(&keystroke(0))
+            .expect("the late keystroke");
+        assert_eq!(after_one.text(), "🦌 1! two three");
+
+        // A difference of two replacements, applied together. They count as applied from the
+        // last to the first, so the keystroke made one revision earlier saw "three" replaced
+        // and "one" not yet.
+        let mut together = document(text);
+        together
+            .apply_difference(&[one.clone(), three.clone()], Author::Outside)
+            .expect("a difference");
+        assert_eq!(together.text(), "🦌 1 two 3");
+        together
+            .apply_in_units(&keystroke(1))
+            .expect("the late keystroke");
+
+        // The same replacements one by one give the same text, before and after the keystroke.
+        let mut one_by_one = document(text);
+        for (revision, replacement) in [(0, three), (1, one)] {
+            one_by_one
+                .apply(&Operation {
+                    replacement,
+                    author: Author::Outside,
+                    revision,
+                })
+                .expect("from the last to the first");
+        }
+        one_by_one
+            .apply_in_units(&keystroke(1))
+            .expect("the late keystroke");
+        assert_eq!(together.text(), "🦌 1! two 3");
+        assert_eq!(one_by_one.text(), together.text());
+        assert_eq!(one_by_one.revision(), together.revision());
+    }
+
+    /// Protects T9 and the code `document_too_large` (finding 4 of the review of 0.1.2): a
+    /// difference is held to the limit of size like any operation. One that would make the
+    /// document larger than 50 MB is refused with the numbers, and the text and the revision
+    /// are unchanged.
+    #[test]
+    #[ignore = "slow"]
+    fn a_difference_that_would_pass_the_size_limit_is_refused() {
+        let mut document =
+            Document::from_bytes(vec![b'a'; SIZE_LIMIT - 1]).expect("a document within the limit");
+        let too_large = Err(OperationError::TooLarge {
+            size: SIZE_LIMIT + 1,
+            limit: SIZE_LIMIT,
+        });
+        assert_eq!(
+            document.apply_difference(&[replace(0..0, "bb")], Author::Outside),
+            too_large
+        );
+        assert_eq!(
+            document.apply_difference(&[replace(0..1, ""), replace(5..5, "bbb")], Author::Outside),
+            too_large
+        );
+        assert_eq!(document.revision(), 0);
+        assert_eq!(document.text().len(), SIZE_LIMIT - 1);
+        assert!(document.text().bytes().all(|byte| byte == b'a'));
+        // Up to the limit it applies.
+        document
+            .apply_difference(&[replace(0..1, ""), replace(5..5, "bb")], Author::Outside)
+            .expect("exactly the limit");
+        assert_eq!(document.text().len(), SIZE_LIMIT);
+        assert_eq!(document.revision(), 2);
+    }
+
     /// Protects the difference as operations: the replacements of a difference are applied as
     /// if from the last to the first, however many there are, and the replacements given back
     /// undo them.
