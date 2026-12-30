@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { againstBudget, agree, baseline, compare, judge, summarise, whyNotRecord } from './numbers.mjs';
+import {
+  againstBudget,
+  agree,
+  baseline,
+  compare,
+  FRAME,
+  frameAllowedFor,
+  judge,
+  summarise,
+  whyNotRecord,
+} from './numbers.mjs';
 
 // Protects the benchmarks: the summary of a set of runs, with its spread.
 test('a set of runs is summarised by its median and its spread', () => {
@@ -110,6 +120,85 @@ test('a measure of the core keeps the digits it was measured with', () => {
   const still = { ...recorded, spread: 0 };
   assert.equal(compare(still, { ...still, median: 0.753 }).verdict, 'within the noise');
   assert.equal(compare(still, { ...still, median: 0.754 }).verdict, 'worse');
+});
+
+const visits = (median, spread) => ({ runs: 10, median, min: median - 5, max: median + 9, spread, left_out: 1 });
+
+// Protects speed gate 2 (the owner's answer of 2026-12-30): a step of the page that waits for a
+// frame of the screen may land one frame later without being called a slowdown. The page's own
+// first line runs 3 ms before a frame is due; a visit makes that frame or lands on the next one,
+// 16.7 ms later, and the spread of ten visits does not hold such a step. The numbers are the
+// lowest records and the first `slow-check` of 0.1.3, which failed on these four steps although
+// the page had not changed.
+test('a step of the page that waits for a frame may move by one frame', () => {
+  assert.equal(FRAME, 16.7);
+  const records = [
+    {
+      version: '0.1.2',
+      measures: {
+        'page.first-visit.script': visits(13.3, 3.6),
+        'page.first-visit.shell': visits(34.2, 6.5),
+        'page.first-visit.version': visits(67, 6.7),
+        'page.first-visit-20mbps.shell': visits(79.2, 7.8),
+        'page.first-visit-20mbps.version': visits(146.1, 8.3),
+      },
+    },
+  ];
+  const aFrameLate = {
+    'page.first-visit.script': visits(13.1, 4.9),
+    'page.first-visit.shell': visits(53.9, 6.2),
+    'page.first-visit.version': visits(80.4, 7.5),
+    'page.first-visit-20mbps.shell': visits(96.7, 6.1),
+    'page.first-visit-20mbps.version': visits(167.4, 6.4),
+  };
+  const { lines, worse } = judge(aFrameLate, records, {});
+  assert.deepEqual(worse, []);
+  // The noise of such a step is its spread and one frame on top, and the line says so.
+  assert.match(lines[1], /page\.first-visit\.shell .*within the noise .*\(\+19\.7 ms, noise 23\.2 ms\)/);
+  assert.match(lines[0], /page\.first-visit\.script .*\(-0\.2 ms, noise 4\.9 ms\)/);
+
+  // Two frames late is a slowdown.
+  const twoFramesLate = { ...aFrameLate, 'page.first-visit.shell': visits(70, 6.2) };
+  assert.deepEqual(judge(twoFramesLate, records, {}).worse, ['page.first-visit.shell']);
+  // The page's first line waits for no frame: the same 19.7 ms there are a slowdown.
+  const slowerScript = { ...aFrameLate, 'page.first-visit.script': visits(33, 4.9) };
+  assert.deepEqual(judge(slowerScript, records, {}).worse, ['page.first-visit.script']);
+});
+
+// Protects speed gate 2 (the owner's answer of 2026-12-30): the frame is allowed for the steps of
+// the page in Chrome that wait for one, and for nothing else. The owner was asked about those.
+test('one frame is allowed for the painted steps of the page and for no other measure', () => {
+  for (const name of [
+    'page.first-visit.shell',
+    'page.first-visit.version',
+    'page.first-visit-20mbps.shell',
+    'page.first-visit-20mbps.version',
+    'page.repeat-visit.version',
+  ]) {
+    assert.equal(frameAllowedFor(name), 16.7, name);
+  }
+  for (const name of [
+    'page.first-visit.script',
+    'page.download.bytes',
+    'page.files.bytes',
+    'app.shell',
+    'app.version',
+    'app.window',
+    'core.keystroke.document-20k',
+    'core.parse.document',
+  ]) {
+    assert.equal(frameAllowedFor(name), 0, name);
+  }
+  const recorded = visits(403.5, 11);
+  assert.equal(compare(recorded, visits(423, 11)).verdict, 'worse');
+  assert.deepEqual(compare(recorded, visits(423, 11), FRAME), {
+    verdict: 'within the noise',
+    change: 19.5,
+    noise: 27.7,
+  });
+  // Two runs agree by the same rule.
+  assert.equal(agree(recorded, visits(423, 11)), false);
+  assert.equal(agree(recorded, visits(423, 11), FRAME), true);
 });
 
 const shell = (median) => ({ runs: 20, median, min: median - 20, max: median + 20, spread: 36, left_out: 2 });

@@ -72,7 +72,7 @@ means here.
 
 - Two runs **agree** when their medians differ by no more than the larger of their spreads.
 - A step is **worse** when its median is above the recorded median by more than the larger of the
-  two spreads.
+  two spreads. For a painted step of the page one frame is added to that (below).
 - **The noise is never taken as less than one step of the rounding** of either summary. A summary
   is rounded to a tenth of a millisecond. The record of 0.1.2 holds one keystroke in the core as
   0.7 ms with a spread of 0; a later run at 0.78 ms was "worse", for a difference the rounding of
@@ -113,6 +113,23 @@ The numbers of one build still differ from one session to the next by more than 
 either when the machine is busy: three sessions measured the same build at 402, 461 and 491 ms for
 the shell while the machine was in use. Measure on a machine that is doing nothing else. A run that
 fails on a busy machine is run again on an idle one before anything is concluded from it.
+
+**The steps of the page after its first line can move by a whole frame, and are allowed one**
+(the owner, 2026-12-30). Such a step is reported when a frame of the screen is drawn, so it
+lands on a frame and nowhere between two. The page's first line runs about 3 ms before the first
+frame of a screen at 60 Hz is due. A visit that makes that frame reports its shell at about
+34 ms, one that misses it at about 51, and every later step moves with it. Right after the heavy
+steps of `slow-check` every visit of a run missed it; on the rested machine every visit made it
+(`docs/speed.md`, 0.1.3). The spread of ten visits, 4 to 12 ms, does not hold such a step.
+
+So for the painted steps of the page in Chrome (`page.*.shell` and `page.*.version`) **the noise
+is their spread and one frame, 16.7 ms, on top**: a run that landed a frame late differs from
+the record by that frame and by its ordinary noise, 13 to 21 ms on the day it was measured. Two
+frames late is worse. The page's first line, `page.first-visit.script`, waits for no frame and
+is allowed none, and neither is any step of the app or of the core: what a slower page shows
+first is its first line. What the allowance costs is that a slowdown of less than a frame in the
+painted steps is not found by them. The frame is that of a screen at 60 Hz; on a faster screen
+16.7 ms are more than one frame.
 
 ## Budgets
 

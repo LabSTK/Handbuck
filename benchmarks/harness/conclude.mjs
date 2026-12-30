@@ -1,7 +1,7 @@
 // What a run of the benchmark ends with: what is said, whether the command fails, and the record
 // to keep, if any. Kept free of files, clocks and windows so that it can be tested.
 
-import { agree, judge, whyNotRecord } from './numbers.mjs';
+import { agree, frameAllowedFor, judge, whyNotRecord } from './numbers.mjs';
 
 /**
  * `measures` are the numbers of the run, `second` those of a second run when `--twice` was given,
@@ -17,7 +17,7 @@ export function conclude({ measures, second, records, budgets, options, stamp })
   if (second) {
     say.push('', 'the second run', '', ...judge(second, records, budgets).lines);
     const apart = Object.entries(measures)
-      .filter(([name, value]) => typeof value !== 'number' && !agree(value, second[name]))
+      .filter(([name, value]) => typeof value !== 'number' && !agree(value, second[name], frameAllowedFor(name)))
       .map(([name]) => name);
     if (apart.length > 0) {
       say.push('', `The two runs do not agree within the spread for: ${apart.join(', ')}`);

@@ -58,6 +58,35 @@ test('an accepted worse number is recorded with its measure named', () => {
   assert.deepEqual(conclusion.record, { ...stamp, accepted: ['app.shell'], measures });
 });
 
+// Protects speed gate 2 (the owner's answer of 2026-12-30): a run in which the page's painted
+// steps landed one frame later passes, and so do two runs that differ by that frame.
+test('a run that is one frame late on a painted step of the page passes', () => {
+  const visits = (median) => ({ runs: 10, median, min: median - 5, max: median + 9, spread: 6, left_out: 1 });
+  const lowest = [
+    { date: '2026-12-29', version: '0.1.2', commit: 'ccccccc', measures: { 'page.first-visit.shell': visits(34.2) } },
+  ];
+  const late = { 'page.first-visit.shell': visits(53.9) };
+  const conclusion = conclude({ measures: late, records: lowest, budgets: {}, options: plain, stamp });
+  assert.equal(conclusion.failed, false);
+  const twice = conclude({
+    measures: late,
+    second: { 'page.first-visit.shell': visits(34.3) },
+    records: lowest,
+    budgets: {},
+    options: { ...plain, twice: true },
+    stamp,
+  });
+  assert.equal(twice.failed, false);
+  const twoFrames = conclude({
+    measures: { 'page.first-visit.shell': visits(70) },
+    records: lowest,
+    budgets: {},
+    options: plain,
+    stamp,
+  });
+  assert.equal(twoFrames.failed, true);
+});
+
 // Protects the acceptance of P00: two runs that do not agree within the spread fail the command.
 test('two runs that do not agree fail the command', () => {
   const options = { ...plain, twice: true };

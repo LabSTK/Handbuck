@@ -46,6 +46,24 @@ function noiseBetween(first, second) {
   return Math.max(first.spread, second.spread, stepOf(first), stepOf(second));
 }
 
+/** One frame of a screen at 60 Hz, in milliseconds. */
+export const FRAME = 16.7;
+
+/**
+ * How much a measure may move with the frames of the screen, on top of its noise: one frame for
+ * the steps of the page in Chrome that wait for a frame (the shell painted, the version painted),
+ * and nothing for every other measure (the owner, 2026-12-30).
+ *
+ * Such a step is reported when a frame is drawn, so it lands on a frame and nowhere between two.
+ * The page's own first line runs about 3 ms before a frame is due: a visit makes that frame, or
+ * lands on the next one, and every later step moves with it. That is no slowdown, and the spread
+ * of ten visits does not hold it. What a slower page would show first is its first line, which
+ * waits for no frame and is allowed none.
+ */
+export function frameAllowedFor(name) {
+  return /^page\..+\.(shell|version)$/.test(name) ? FRAME : 0;
+}
+
 const medianOf = (value) => (typeof value === 'number' ? value : value.median);
 
 /**
@@ -76,17 +94,24 @@ export function baseline(records, name) {
  * two spreads, and by more than one step of the rounding of either. A summary without `left_out`
  * was made when one slow run could still widen the spread without limit (0.1.0), so its spread
  * is not used.
+ *
+ * `allowed` is what the measure may move by on top of its noise: one frame for a step that waits
+ * for a frame (`frameAllowedFor`), and nothing for every other measure.
  */
-export function compare(recorded, current) {
+export function compare(recorded, current, allowed = 0) {
   if (!recorded || !current) return { verdict: 'no record' };
-  const noise = noiseBetween(recorded.left_out === undefined ? { ...recorded, spread: 0 } : recorded, current);
+  const between = noiseBetween(recorded.left_out === undefined ? { ...recorded, spread: 0 } : recorded, current);
+  const noise = rounded(between + allowed, 3);
   const change = rounded(current.median - recorded.median, 3);
   return { verdict: change > noise ? 'worse' : 'within the noise', change, noise };
 }
 
-/** Whether two runs of the same benchmark agree: their medians differ by no more than the noise. */
-export function agree(first, second) {
-  return Math.abs(first.median - second.median) <= noiseBetween(first, second);
+/**
+ * Whether two runs of the same benchmark agree: their medians differ by no more than the noise,
+ * and what the measure is allowed on top of it.
+ */
+export function agree(first, second, allowed = 0) {
+  return Math.abs(first.median - second.median) <= noiseBetween(first, second) + allowed;
 }
 
 /** A measure against its budget. A miss is reported; it does not fail a check by itself. */
@@ -123,7 +148,7 @@ export function judge(measures, records, budgets) {
     } else {
       const lowest = baseline(records, name);
       if (lowest) {
-        const { verdict, change, noise } = compare(lowest.value, value);
+        const { verdict, change, noise } = compare(lowest.value, value, frameAllowedFor(name));
         notes.push(`${verdict} against the lowest record, ${lowest.version} (${signed(change)} ms, noise ${noise} ms)`);
         if (verdict === 'worse') worse.push(name);
       }
