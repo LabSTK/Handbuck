@@ -256,8 +256,12 @@ impl Document {
         })
     }
 
-    /// Applies an operation. This and the two functions below are the only way a document
-    /// changes, and all three end in the same replacement of a range.
+    /// Applies an operation. A document changes through two paths and through nothing else:
+    /// this function and the next both end in the replacement of one range, above; the
+    /// replacements of a difference are written by a path of their own, further below.
+    ///
+    /// The document keeps no author. It applies the replacement and remembers where; who
+    /// made a change is carried by the operation for whoever records history.
     pub fn apply(&mut self, operation: &Operation) -> Result<Change, OperationError> {
         let range = &operation.replacement.range;
         let range = self.moved_to_now(
@@ -308,16 +312,14 @@ impl Document {
     /// first, each as an operation of its own, so each makes a revision. Gives back the
     /// replacements that undo them, in ascending order, against the text as it is afterwards.
     ///
-    /// The new text is written in one pass, so that a write from outside that changed every
-    /// line costs no more than one that changed a few. While it is written, the old text is
-    /// still held.
+    /// This is the second path a document changes through. The new text is written in one
+    /// pass, so that a write from outside that changed every line costs no more than one that
+    /// changed a few. While it is written, the old text is still held. It takes no author:
+    /// the document keeps none.
     pub fn apply_difference(
         &mut self,
         replacements: &[Replacement],
-        author: Author,
     ) -> Result<Vec<Replacement>, OperationError> {
-        // The author is part of every operation. The document itself keeps positions only.
-        let _ = author;
         let (mut after, mut removed, mut inserted) = (0, 0, 0);
         for replacement in replacements {
             if replacement.range.start < after {
@@ -924,7 +926,7 @@ mod tests {
         // and "one" not yet.
         let mut together = document(text);
         together
-            .apply_difference(&[one.clone(), three.clone()], Author::Outside)
+            .apply_difference(&[one.clone(), three.clone()])
             .expect("a difference");
         assert_eq!(together.text(), "🦌 1 two 3");
         together
@@ -963,12 +965,9 @@ mod tests {
             size: SIZE_LIMIT + 1,
             limit: SIZE_LIMIT,
         });
+        assert_eq!(document.apply_difference(&[replace(0..0, "bb")]), too_large);
         assert_eq!(
-            document.apply_difference(&[replace(0..0, "bb")], Author::Outside),
-            too_large
-        );
-        assert_eq!(
-            document.apply_difference(&[replace(0..1, ""), replace(5..5, "bbb")], Author::Outside),
+            document.apply_difference(&[replace(0..1, ""), replace(5..5, "bbb")]),
             too_large
         );
         assert_eq!(document.revision(), 0);
@@ -976,7 +975,7 @@ mod tests {
         assert!(document.text().bytes().all(|byte| byte == b'a'));
         // Up to the limit it applies.
         document
-            .apply_difference(&[replace(0..1, ""), replace(5..5, "bb")], Author::Outside)
+            .apply_difference(&[replace(0..1, ""), replace(5..5, "bb")])
             .expect("exactly the limit");
         assert_eq!(document.text().len(), SIZE_LIMIT);
         assert_eq!(document.revision(), 2);
@@ -997,7 +996,7 @@ mod tests {
 
         let mut together = document(&original);
         let inverses = together
-            .apply_difference(&replacements, Author::Outside)
+            .apply_difference(&replacements)
             .expect("a difference");
         assert_eq!(together.text(), "a\r\nb\r\nc\r\n".repeat(1000));
         assert_eq!(together.revision(), 3000);
@@ -1026,11 +1025,9 @@ mod tests {
 
         let mut undone = document(&original);
         undone
-            .apply_difference(&replacements, Author::Outside)
+            .apply_difference(&replacements)
             .expect("a difference");
-        undone
-            .apply_difference(&inverses, Author::You)
-            .expect("the inverses");
+        undone.apply_difference(&inverses).expect("the inverses");
         assert_eq!(undone.text(), original);
     }
 
@@ -1057,7 +1054,7 @@ mod tests {
         for (replacements, code) in cases {
             let mut document = document("abc🦌");
             let error = document
-                .apply_difference(&replacements, Author::Outside)
+                .apply_difference(&replacements)
                 .expect_err("a refusal");
             assert_eq!(error.code(), code, "{replacements:?}");
             assert_eq!(document.text(), "abc🦌");

@@ -74,7 +74,7 @@ Where the two pull apart, the safe behaviour is kept and made fast.
 | Command | When | What it holds |
 |---|---|---|
 | `cargo xtask check` | After every change | The message types of the two sides agree; the layer rules; licences and `NOTICE`; formatting and lints for Rust and TypeScript; the core compiles to WebAssembly; types; the tests of the interface on `FakeBridge`; the harness's own tests; the Rust tests, with conformance on the native core |
-| `cargo xtask slow-check` | Before work is called done | Everything in `check` with the tests marked slow; then it builds the debug build of the app and of the page, runs the tests in `tests/built/` against both, and runs the benchmarks against the budgets and the lowest number recorded for each step on this machine |
+| `cargo xtask slow-check` | Before work is called done | Everything in `check` with the tests marked slow; then it builds the debug build of the app and of the page, runs the tests in `tests/built/` against both, and runs the benchmarks against the budgets and the lowest number recorded for each step on this machine. Its fuzz runs try new texts each time: it prints their seed, and `HANDBUCK_FUZZ_SEED=<seed>` before the command repeats them |
 
 A test is slow by a marker, not by its name: `#[ignore = "slow"]` in Rust.
 

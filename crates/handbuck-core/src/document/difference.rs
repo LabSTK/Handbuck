@@ -196,7 +196,7 @@ pub fn difference_and_its_work(old: &str, new: &str) -> (Vec<Replacement>, Searc
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::document::{Author, Document};
+    use crate::document::Document;
 
     fn replace(range: std::ops::Range<usize>, text: &str) -> Replacement {
         Replacement {
@@ -222,7 +222,7 @@ mod tests {
         }
         let mut document = Document::from_bytes(old.as_bytes().to_vec()).expect("a document");
         document
-            .apply_difference(&replacements, Author::Outside)
+            .apply_difference(&replacements)
             .expect("the difference applies");
         assert_eq!(
             document.text(),

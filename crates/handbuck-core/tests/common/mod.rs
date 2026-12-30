@@ -207,12 +207,12 @@ pub fn the_difference_gives_the_new_text(old: &str, new: &str) {
     }
     let mut document = document(old);
     let inverses = document
-        .apply_difference(&replacements, Author::Outside)
+        .apply_difference(&replacements)
         .unwrap_or_else(|error| panic!("the difference was refused with {}", error.code()));
     assert_eq!(document.text(), new);
     assert_eq!(document.revision(), replacements.len() as u64);
     document
-        .apply_difference(&inverses, Author::You)
+        .apply_difference(&inverses)
         .expect("the inverses apply");
     assert_eq!(document.text(), old);
 }

@@ -203,8 +203,14 @@ is a replacement with who made it and which revision of the document it was made
   that an operation stays inside one block.
 - An empty range inserts. An empty text deletes. Both empty is an operation that changes nothing
   and still makes a revision.
-- **One function applies an operation.** There is no other way to change a document.
+- **A document changes through two paths, and through nothing else.** One function applies an
+  operation: it replaces one range. A second applies the replacements of a difference together
+  (below). It writes the new text in one pass, so that a write from outside that changed every
+  line costs one copy of the text and not one copy for each line. What it gives is, by a test on
+  any text, what the first function gives for the same replacements one by one.
 - **Applying changes the bytes of the range and no other byte.**
+- **The document keeps no author.** It applies a replacement and remembers where. Who made a
+  change is carried by the operation for whoever records history, which a later phase builds.
 - **Applying gives back the inverse**: the replacement that undoes it in the text as it is right
   after. The inverse has no author. Whoever applies it later says who they are, and makes it an
   operation against the revision that applying produced.
@@ -336,9 +342,14 @@ old text. They are in ascending order, do not overlap or touch, start and end be
 characters, and each replaces something or inserts something. **Applied to the old text they
 give the new text, byte for byte.** Two equal texts give an empty list.
 
-They become operations by `outside`. **They are applied from the last to the first**, each
-against the revision the one before it produced, so that none has to be moved, however many
-there are.
+They are operations by whoever wrote the file, `outside`. **They are applied together**, by
+the second of the two paths a document changes through, and the function that does it takes no
+author, because the document keeps none. The result is that of applying them **from the last to
+the first**, each against the revision the one before it produced, so that none has to be
+moved, however many there are: each makes a revision, and each is remembered for late
+operations as if it had been applied by itself. A difference that is not in ascending order,
+overlaps itself, splits a character, holds a NUL or would pass the limit of size is refused as
+a whole, and the document is unchanged.
 
 How the difference is found, which decides where a replacement lands when several places would
 do:

@@ -304,7 +304,7 @@ fn any_operation_is_applied_or_refused(text: &str, steps: &[Step]) {
                     },
                 ];
                 let undo = document
-                    .apply_difference(&both, Author::Outside)
+                    .apply_difference(&both)
                     .expect("a difference of two replacements applies");
                 let mut after_the_last = now.clone();
                 after_the_last.replace_range(last.clone(), &put_in[1]);
@@ -757,7 +757,7 @@ proptest! {
                 Replacement { range: other, text: second },
             ];
             let mut together = document(&text);
-            together.apply_difference(&replacements, Author::You).expect("together");
+            together.apply_difference(&replacements).expect("together");
             let positions = Positions::of(&text);
             for order in [[0, 1], [1, 0]] {
                 let mut in_bytes = document(&text);
