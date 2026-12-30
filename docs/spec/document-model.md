@@ -148,21 +148,33 @@ several stand on lines that follow each other. A definition inside a quote or a 
 that block's source and is no block.
 
 A link definition and a footnote change how other blocks look. Each top-level block therefore
-knows the **names it depends on**:
+knows **what it depends on** beyond its own bytes. It takes that from the parser, which is what
+decides how the block is shown:
 
-- every name of a link or image written as a reference (`[text][name]`, `[name][]`, `[name]`),
-  as the parser reports it, whether a definition exists or not;
-- every footnote name that appears anywhere in its source as `[^name]`, whether a definition
-  exists or not. This is read from the text and is wider than what the parser calls a reference:
-  it may name a block that only shows `[^name]` inside code. That costs a redraw and nothing
-  else.
+- for every link or image in it that is written as a reference (`[text][name]`, `[name][]`,
+  `[name]`) and that the parser resolved: the address and the title it resolved to. An empty
+  title is no title;
+- for every footnote reference in it that the parser reports: the number of that footnote;
+- for a footnote definition: the number of its footnote, or that nothing refers to it.
 
-Names are compared without regard to case, and with every run of spaces, tabs and line endings
-counted as one space.
+**The core never looks a name up a second time.** Which definition a name stands for is the
+parser's answer alone. The parser compares names by Unicode case folding, so that `ẞ` and `SS`
+are one name; it counts a run of spaces, tabs and line endings as one space, and no other
+character as a space; and it reads a `\` before a bracket in a name. A second comparison written
+here would differ from it somewhere, and a block would then stay as it was shown although its
+link changed.
 
-**A footnote's number** is its place in the order in which the footnotes that have a definition
-are first referred to, where a reference is what the parser reports as one. The name at the start
-of a definition is not a reference.
+A reference with no definition is no link and no footnote for the parser. It is text, and it adds
+nothing to what its block depends on. When its definition appears, the parser reports a link or
+a footnote in that block, and the block is another. `[^name]` inside code is code, and depends on
+nothing.
+
+**A footnote's number** is its place in the order in which the footnotes are first referred to,
+where a reference is what the parser reports as one, and it reports one only where a definition
+exists. The name at the start of a definition is not a reference. To tell whether two references
+name one footnote, the core folds their names as the parser does, with the crate the parser uses
+for it (`unicase`). What lies inside a `too_deep` block is shown as its source: its links and
+footnotes are not counted.
 
 The names of headings also belong to the whole document. They are left to the profile's
 specification, which says how a name is made.
@@ -268,9 +280,9 @@ their place inside it.
 
 After a change the text is parsed again, and the new list of top-level blocks is compared with
 the old one. Two top-level blocks are **the same** when their kind is the same, their bytes are
-the same, and every name they depend on (above) stands for the same thing in both documents: for
-a link name, the same address and title, or no definition in both; for a footnote name, a
-definition in both or in neither, and the same number.
+the same, and what they depend on (above) is the same in both documents: each link and image
+written as a reference resolved to the same address and title, or to none in both; each footnote
+has a definition in both or in neither, and the same number.
 
 Each block of the new list gets one of four answers, and each block of the old list that is not
 in the new one a fifth:
@@ -310,9 +322,10 @@ only.
 
 Between two comparisons a block is held as its key and a **fingerprint** of what makes it the
 same: 128 bits, made by two hashes that each multiply and mix eight bytes at a time with
-fixed constants of their own, over its kind, its bytes and what its names stand for.
+fixed constants of their own, over its kind, its bytes and what it depends on.
 Nothing in it is random, so both builds of the core
-and every run agree. The text is not held a second time. Two different blocks with one
+and every run agree: the parser keeps its link definitions in an order that differs from one
+parse to the next, and nothing here follows that order. The text is not held a second time. Two different blocks with one
 fingerprint would be taken for the same, and the page would go on showing the older one; no byte
 of the document is at risk from that.
 

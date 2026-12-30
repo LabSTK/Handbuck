@@ -1,10 +1,11 @@
 //! Parsing a text into blocks that know where they sit in it. See "Blocks" in
 //! `docs/spec/document-model.md`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ops::Range;
 
-use pulldown_cmark::{BrokenLink, Event, LinkType, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd};
+use unicase::UniCase;
 
 use super::NESTING_LIMIT;
 use super::positions::after_line_ending;
@@ -75,8 +76,8 @@ impl Block {
     }
 }
 
-/// What makes a top-level block the same as another: its kind, its bytes, and what the names
-/// it depends on stand for. 128 bits, with nothing random in them.
+/// What makes a top-level block the same as another: its kind, its bytes, and what it depends
+/// on beyond them. 128 bits, with nothing random in them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Fingerprint(pub u64, pub u64);
 
@@ -151,16 +152,6 @@ fn closes_a_block(end: &TagEnd) -> bool {
     )
 }
 
-/// A name as names are compared: without regard to case, and with every run of spaces, tabs
-/// and line endings counted as one space.
-fn name_of(label: &str) -> String {
-    label
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
-}
-
 /// Makes fingerprints: two hashes at once, eight bytes at a time, each a multiply and a mix
 /// with its own constants. Nothing in it is random or depends on the machine, so both builds
 /// of the core and every run agree.
@@ -198,25 +189,6 @@ impl Hasher {
         self.word(0);
         Fingerprint(self.0, self.1)
     }
-}
-
-/// The footnote names that appear in a source as `[^name]`, wherever they stand.
-fn footnote_names_in(source: &str) -> Vec<String> {
-    let mut names = Vec::new();
-    let mut rest = source;
-    while let Some(at) = rest.find("[^") {
-        rest = &rest[at + 2..];
-        let end = rest.find(|character: char| {
-            character == ']' || character == '[' || character.is_whitespace()
-        });
-        if let Some(end) = end
-            && end > 0
-            && rest[end..].starts_with(']')
-        {
-            names.push(name_of(&rest[..end]));
-        }
-    }
-    names
 }
 
 /// Where the line that holds `at` starts.
@@ -282,10 +254,24 @@ fn runs_of_lines(bytes: &[u8], gap: Range<usize>) -> Vec<Range<usize>> {
     runs
 }
 
+/// The name of a footnote as the parser compares names: by Unicode case folding, with the
+/// crate the parser folds them with. The core compares no other name by itself.
+type FootnoteName<'a> = UniCase<CowStr<'a>>;
+
+/// What a block depends on beyond its own bytes. All of it is what the parser reports: no name
+/// is looked up a second time here.
+enum DependsOn<'a> {
+    /// A link or an image written as a reference, which the parser resolved: the address and
+    /// the title it resolved to, hashed.
+    Resolved(Fingerprint),
+    /// A reference to a footnote, or the definition of one.
+    Footnote(FootnoteName<'a>),
+}
+
 /// Something in the text that a block depends on, with where it stands.
-struct Use {
+struct Use<'a> {
     at: usize,
-    name: String,
+    on: DependsOn<'a>,
 }
 
 /// Parses a text into blocks.
@@ -299,37 +285,24 @@ pub fn parse(text: &str) -> Parsed {
     };
     let body = &text[skipped..];
 
-    let mut link_uses: Vec<Use> = Vec::new();
-    let mut unknown_links: Vec<Use> = Vec::new();
-    let mut remember_unknown = |link: BrokenLink<'_>| {
-        unknown_links.push(Use {
-            at: link.span.start + skipped,
-            name: name_of(&link.reference),
-        });
-        None
-    };
-    let parser =
-        Parser::new_with_broken_link_callback(body, options(), Some(&mut remember_unknown));
-    // What each link name stands for, and where each definition is written.
-    let mut link_definitions: BTreeMap<String, Fingerprint> = BTreeMap::new();
-    let mut definition_ranges: Vec<Range<usize>> = Vec::new();
-    for (label, definition) in parser.reference_definitions().iter() {
-        let mut hasher = Hasher::new();
-        hasher.part(definition.dest.as_bytes());
-        hasher.part(definition.title.as_deref().unwrap_or("").as_bytes());
-        hasher.part(&[u8::from(definition.title.is_some())]);
-        link_definitions.insert(name_of(label), hasher.finish());
-        definition_ranges.push(definition.span.start + skipped..definition.span.end + skipped);
-    }
+    let mut uses: Vec<Use<'_>> = Vec::new();
+    let parser = Parser::new_ext(body, options());
+    // Where each link definition is written. The parser hands them over in an order that
+    // differs from one parse to the next, so nothing but their places is taken from here, and
+    // the blocks made of them are sorted below.
+    let definition_ranges: Vec<Range<usize>> = parser
+        .reference_definitions()
+        .iter()
+        .map(|(_, definition)| definition.span.start + skipped..definition.span.end + skipped)
+        .collect();
 
     // The tree as the parser reports it.
     let mut top: Vec<Block> = Vec::new();
     let mut open: Vec<Block> = Vec::new();
     // While a block that is too deep is open: how many tags are open inside it, itself counted.
     let mut too_deep = 0usize;
-    let mut footnotes_defined: BTreeSet<String> = BTreeSet::new();
     // Each footnote that is referred to, with its place in the order of first use.
-    let mut footnotes_in_order: BTreeMap<String, usize> = BTreeMap::new();
+    let mut footnotes_in_order: BTreeMap<FootnoteName<'_>, usize> = BTreeMap::new();
     let close = |block: Block, open: &mut Vec<Block>, top: &mut Vec<Block>| match open.last_mut() {
         Some(parent) => parent.blocks.push(block),
         None => top.push(block),
@@ -347,17 +320,36 @@ pub fn parse(text: &str) -> Parsed {
         match event {
             Event::Start(tag) => {
                 if let Tag::FootnoteDefinition(label) = &tag {
-                    footnotes_defined.insert(name_of(label));
+                    uses.push(Use {
+                        at: range.start,
+                        on: DependsOn::Footnote(UniCase::new(label.clone())),
+                    });
                 }
-                if let Tag::Link { link_type, id, .. } | Tag::Image { link_type, id, .. } = &tag
+                // A link or an image that the parser resolved through a definition carries
+                // the address and the title of that definition.
+                if let Tag::Link {
+                    link_type,
+                    dest_url,
+                    title,
+                    ..
+                }
+                | Tag::Image {
+                    link_type,
+                    dest_url,
+                    title,
+                    ..
+                } = &tag
                     && !matches!(
                         link_type,
                         LinkType::Inline | LinkType::Autolink | LinkType::Email
                     )
                 {
-                    link_uses.push(Use {
+                    let mut hasher = Hasher::new();
+                    hasher.part(dest_url.as_bytes());
+                    hasher.part(title.as_bytes());
+                    uses.push(Use {
                         at: range.start,
-                        name: name_of(id),
+                        on: DependsOn::Resolved(hasher.finish()),
                     });
                 }
                 let Some(kind) = kind_of(&tag) else { continue };
@@ -390,14 +382,20 @@ pub fn parse(text: &str) -> Parsed {
                 };
                 close(block, &mut open, &mut top);
             }
+            // The parser reports a reference only where the footnote has a definition.
             Event::FootnoteReference(label) => {
                 let number = footnotes_in_order.len();
-                footnotes_in_order.entry(name_of(&label)).or_insert(number);
+                footnotes_in_order
+                    .entry(UniCase::new(label.clone()))
+                    .or_insert(number);
+                uses.push(Use {
+                    at: range.start,
+                    on: DependsOn::Footnote(UniCase::new(label)),
+                });
             }
             _ => {}
         }
     }
-    link_uses.append(&mut unknown_links);
 
     // Link definitions at the top level are blocks. The parser reports them apart.
     let reported = top.len();
@@ -446,8 +444,9 @@ pub fn parse(text: &str) -> Parsed {
     }
     source(at..bytes.len(), &mut blocks);
 
-    // What each top-level block depends on, and with that its fingerprint.
-    link_uses.sort_by_key(|used| used.at);
+    // What each top-level block depends on, in the order of the text, and with that its
+    // fingerprint. The parser reports in that order; the sort holds it whatever it does.
+    uses.sort_by_key(|used| used.at);
     let fingerprints = blocks
         .iter()
         .map(|block| {
@@ -457,36 +456,24 @@ pub fn parse(text: &str) -> Parsed {
                 hasher.part(&[level]);
             }
             hasher.part(&bytes[block.range.clone()]);
-            let first = link_uses.partition_point(|used| used.at < block.range.start);
-            let mut links: Vec<&str> = link_uses[first..]
+            let first = uses.partition_point(|used| used.at < block.range.start);
+            for used in uses[first..]
                 .iter()
                 .take_while(|used| used.at < block.range.end)
-                .map(|used| used.name.as_str())
-                .collect();
-            links.sort_unstable();
-            links.dedup();
-            for name in links {
-                hasher.part(name.as_bytes());
-                match link_definitions.get(name) {
-                    Some(definition) => {
-                        hasher.part(&definition.0.to_le_bytes());
-                        hasher.part(&definition.1.to_le_bytes());
+            {
+                match &used.on {
+                    DependsOn::Resolved(to) => {
+                        hasher.part(b"resolved");
+                        hasher.part(&to.0.to_le_bytes());
+                        hasher.part(&to.1.to_le_bytes());
                     }
-                    None => hasher.part(b"no definition"),
-                }
-            }
-            let mut footnotes = footnote_names_in(&text[block.range.clone()]);
-            footnotes.sort_unstable();
-            footnotes.dedup();
-            for name in footnotes {
-                hasher.part(name.as_bytes());
-                match (
-                    footnotes_defined.contains(&name),
-                    footnotes_in_order.get(&name),
-                ) {
-                    (true, Some(number)) => hasher.part(&(*number as u64).to_le_bytes()),
-                    (true, None) => hasher.part(b"defined and not used"),
-                    (false, _) => hasher.part(b"no definition"),
+                    DependsOn::Footnote(name) => match footnotes_in_order.get(name) {
+                        Some(number) => {
+                            hasher.part(b"footnote");
+                            hasher.part(&(*number as u64).to_le_bytes());
+                        }
+                        None => hasher.part(b"a footnote nothing refers to"),
+                    },
                 }
             }
             hasher.finish()
@@ -835,6 +822,94 @@ mod tests {
         assert_ne!(
             fingerprint_of("a\n", BlockKind::Paragraph),
             fingerprint_of("a\n===\n", BlockKind::Heading(1))
+        );
+    }
+
+    /// Protects the pitfall of the brief (finding 3 of the review of 0.1.2): a name stands for
+    /// what the parser says it stands for. The parser folds case, so `ẞ` and `SS` are one name;
+    /// it allows a space and an escaped bracket in the name of a footnote.
+    #[test]
+    fn a_fingerprint_follows_a_name_as_the_parser_compares_it() {
+        let first = |text: &str| parse(text).fingerprints[0];
+        // A link: `[ẞ]` is linked to the definition of `SS`, so its address is the block's.
+        assert_ne!(
+            first("see [ẞ]\n\n[SS]: /x\n"),
+            first("see [ẞ]\n\n[SS]: /y\n")
+        );
+        assert_ne!(first("see [ẞ]\n\n[SS]: /x\n"), first("see [ẞ]\n"));
+        assert_eq!(
+            first("see [ẞ]\n\n[SS]: /x\n"),
+            first("see [ẞ]\n\n[ss]: /x\n\nmore\n")
+        );
+        // A footnote: `[^ẞ]` refers to the definition of `SS`.
+        assert_ne!(
+            first("x[^ẞ]\n\npara\n\n[^SS]: note\n"),
+            first("x[^ẞ]\n\npara\n")
+        );
+        // A footnote whose name holds a space, and one whose name holds an escaped bracket.
+        for name in ["a b", "a\\]b"] {
+            let defined = format!("x[^{name}]\n\npara\n\n[^{name}]: note\n");
+            let parsed = parse(&defined);
+            assert_eq!(
+                parsed.blocks[2].kind,
+                BlockKind::FootnoteDefinition,
+                "{name}"
+            );
+            assert_ne!(
+                parsed.fingerprints[0],
+                first(&format!("x[^{name}]\n\npara\n")),
+                "{name}"
+            );
+        }
+        // A no-break space is no space for the parser: these are two names, and each block
+        // follows its own.
+        let two_names = |x: &str, y: &str| {
+            let parsed = parse(&format!(
+                "see [a b]\n\nand [a\u{a0}b]\n\n[a b]: {x}\n\n[a\u{a0}b]: {y}\n"
+            ));
+            (parsed.fingerprints[0], parsed.fingerprints[1])
+        };
+        assert_eq!(two_names("/x", "/y").0, two_names("/x", "/z").0);
+        assert_ne!(two_names("/x", "/y").1, two_names("/x", "/z").1);
+        assert_ne!(two_names("/x", "/y").0, two_names("/w", "/y").0);
+        assert_eq!(two_names("/x", "/y").1, two_names("/w", "/y").1);
+    }
+
+    /// Protects determinism (finding 3 of the review of 0.1.2): nothing in a fingerprint is
+    /// random. The parser hands its link definitions over in an order that differs from one
+    /// parse to the next; two hundred parses of one text give one answer all the same.
+    #[test]
+    fn a_text_parsed_again_gives_the_same_fingerprints() {
+        let text = "see [a b]\n\n[a b]: /x\n\n[a\u{a0}b]: /y\n\n[c]: /c\n\n[d]: /d\n";
+        let once = parse(text);
+        assert_eq!(once.blocks.len(), 5);
+        for _ in 0..200 {
+            assert_eq!(parse(text), once);
+        }
+    }
+
+    /// Protects what a block depends on (finding 3 of the review of 0.1.2): it is what the
+    /// parser reports and nothing wider. `[^name]` inside code is code, and a link written
+    /// with its address depends on no definition.
+    #[test]
+    fn a_fingerprint_follows_nothing_the_parser_does_not_report() {
+        let first = |text: &str| parse(text).fingerprints[0];
+        assert_eq!(
+            first("code `[^a]` here\n\nmore\n"),
+            first("code `[^a]` here\n\nmore[^a]\n\n[^a]: note\n")
+        );
+        assert_eq!(
+            first("    [^a] and [b]\n\nmore\n"),
+            first("    [^a] and [b]\n\nmore[^a]\n\n[^a]: note\n\n[b]: /b\n")
+        );
+        assert_eq!(
+            first("see [b](/here)\n\nmore\n"),
+            first("see [b](/here)\n\nmore\n\n[b]: /b\n")
+        );
+        // An empty title is no title.
+        assert_eq!(
+            first("see [b]\n\n[b]: /b\n"),
+            first("see [b]\n\n[b]: /b \"\"\n")
         );
     }
 

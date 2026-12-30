@@ -389,6 +389,41 @@ mod tests {
         );
     }
 
+    /// Protects the pitfall of the brief (finding 3 of the review of 0.1.2): a name is compared
+    /// as the parser compares it. `[ẞ]` is a link to the definition of `SS`, and `[^ẞ]` a
+    /// reference to the footnote `SS`, so a block that holds one is `changed` when that
+    /// definition changes or goes.
+    #[test]
+    fn a_block_is_changed_when_a_definition_the_parser_gives_it_changed() {
+        assert_eq!(
+            compared("see [ẞ]\n\n[SS]: /x\n", "see [ẞ]\n\n[SS]: /y\n"),
+            "changed 1, changed 2"
+        );
+        assert_eq!(
+            compared("see [ss]\n\n[SS]: /x\n", "see [ss]\n\n[SS]: /y\n"),
+            "changed 1, changed 2"
+        );
+        assert_eq!(
+            compared("x[^ẞ]\n\npara\n\n[^SS]: note\n", "x[^ẞ]\n\npara\n"),
+            "changed 1, kept 2; removed 3"
+        );
+        assert_eq!(
+            compared("x[^ss]\n\npara\n\n[^SS]: note\n", "x[^ss]\n\npara\n"),
+            "changed 1, kept 2; removed 3"
+        );
+    }
+
+    /// Protects determinism (finding 3 of the review of 0.1.2): a text compared with itself
+    /// keeps every block, two hundred times out of two hundred, also where two definitions
+    /// have names that differ only in a no-break space.
+    #[test]
+    fn a_text_compared_with_itself_keeps_every_block() {
+        let text = "see [a b]\n\n[a b]: /x\n\n[a\u{a0}b]: /y\n";
+        for _ in 0..200 {
+            assert_eq!(compared(text, text), "kept 1, kept 2, kept 3");
+        }
+    }
+
     /// Protects the property of the brief on one case: the result, applied to the old list,
     /// gives the new list. Kept and moved blocks are taken from the old list by key.
     #[test]

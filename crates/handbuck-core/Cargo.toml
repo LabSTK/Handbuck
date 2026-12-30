@@ -15,6 +15,10 @@ typescript = ["dep:ts-rs"]
 [dependencies]
 # The Markdown parser, for the positions of blocks only: its HTML writer is left out.
 pulldown-cmark = { version = "0.13.6", default-features = false }
+# The crate the parser folds the names of links and footnotes with. It is among the app's
+# crates through the parser; the core names it to tell, as the parser does, whether two
+# references name one footnote.
+unicase = "2.10.0"
 serde.workspace = true
 serde_json.workspace = true
 ts-rs = { version = "12", optional = true, features = ["no-serde-warnings"] }
