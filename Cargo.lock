@@ -1102,7 +1102,7 @@ dependencies = [
 
 [[package]]
 name = "handbuck-app"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "handbuck-core",
  "serde",
@@ -1113,7 +1113,7 @@ dependencies = [
 
 [[package]]
 name = "handbuck-core"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "proptest",
  "pulldown-cmark",
@@ -1125,7 +1125,7 @@ dependencies = [
 
 [[package]]
 name = "handbuck-wasm"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "handbuck-core",
  "wasm-bindgen",
@@ -3931,7 +3931,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "handbuck-core",
  "serde",

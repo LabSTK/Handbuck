@@ -4,6 +4,43 @@ Every version of Handbuck, newest first. A `0.x` version promises nothing: a for
 command may change between any two of them. The documents themselves are plain Markdown and are
 never at risk from that.
 
+## 0.1.3 — 2026-12-30
+
+The fixes from the review of 0.1.2. No document is opened yet.
+
+- An operation that arrives late with a position no text can hold is refused, by both builds of
+  the core. In 0.1.2 the core of the browser version put it somewhere else in the text. A
+  position across the `Bridge` is a whole number of 64 bits for both builds, and one past
+  52,428,800 is refused before anything is computed with it (`docs/spec/document-model.md`).
+- The difference between two texts takes time that grows with their size, also for texts built
+  to be compared slowly: its search is held to sixteen times the lines of both texts, and what is
+  not searched becomes fewer and larger replacements. A pair of 48,000 lines that took 23.6 s
+  takes 0.1 s.
+- A block follows its links and footnotes by what the parser made of them, and no longer by a
+  second comparison of their names. A paragraph with `[ẞ]` is reported as changed when the
+  definition of `SS` changes; the name of a footnote may hold a space; `[^name]` inside code
+  depends on nothing. Parsing got about a twentieth faster by it.
+- A rule at nesting level 101 is too deep, like any other block.
+- A keystroke as the page sends it, with its position in UTF-16 code units, is converted from
+  where the last one ended and no longer from a table of the whole document. In the document of
+  20,004 lines it took 1.5 ms longer than a keystroke in bytes, and now takes the same. The
+  benchmarks measure it under a name of its own, `core.keystroke.*`.
+- The benchmarks no longer fail for a difference that is rounding or the luck of one start: the
+  measures of the core keep three digits and are taken in five starts, and the noise is never
+  taken as less than one step of the rounding (`benchmarks/README.md`).
+- The desktop app and the page check the core's arithmetic, as the tests always did: a sum that
+  does not fit its number stops the core and never becomes another place in a text. In a browser
+  the page then says that the core did not answer; before, a core that stopped left its request
+  waiting for ever (`docs/adr/0004-the-core-checks-its-arithmetic-in-the-builds-that-ship.md`).
+- A step of the page that waits for a frame of the screen may land one frame later without
+  failing the benchmarks. `slow-check` failed on that twice although the page had not changed.
+- The function that applies a difference takes no author: the document keeps none.
+- Seven faults that passed every fast test now each fail one. The fuzz runs send operations as a
+  caller may send them, right or wrong, late or not, and try new texts in every `slow-check`,
+  which prints the seed to repeat them with.
+- The core names `unicase` 2.10.0 as a dependency of its own. It is the crate the parser folds
+  names with and was already among the app's crates.
+
 ## 0.1.2 — 2026-12-29
 
 The document model, inside the core. No document is opened yet: there is still nothing new to see

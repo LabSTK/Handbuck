@@ -4,7 +4,7 @@ members = ["crates/handbuck-core", "crates/handbuck-wasm", "app/src-tauri", "xta
 
 # The one place the version is written. The core reads it, and the app and the page ask the core.
 [workspace.package]
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/LabSTK/Handbuck"

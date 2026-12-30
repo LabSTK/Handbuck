@@ -4,7 +4,7 @@ Handbuck works on a person's own documents, in a folder that other tools and age
 and it opens documents that other people wrote. This page lists what it must never do, how each is
 prevented, and what of that is built. Every change updates the lines it touched.
 
-**As of 0.1.2 no file is read.** The core has the model of a document, so the lines about a
+**As of 0.1.3 no file is read.** The core has the model of a document, so the lines about a
 document's bytes hold at the level of the model: for text handed to the core, not yet for a file.
 The lines about running code and calling out have their first part: the policy of the page, and
 the proof that the empty app and the empty page reach nothing but themselves. Most other lines

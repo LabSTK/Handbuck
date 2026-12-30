@@ -5,7 +5,7 @@ between launch and the first document, and the last numbers recorded for each ma
 that could move a number updates it. How the numbers are taken is in
 [benchmarks/README.md](../benchmarks/README.md).
 
-**As of 0.1.2 no document is opened.** What can be measured is an empty app and an empty page: a
+**As of 0.1.3 no document is opened.** What can be measured is an empty app and an empty page: a
 window, the shell (an empty tree and a tab bar), and the version asked of the core; and, since
 0.1.2, the core by itself on the generated documents.
 
