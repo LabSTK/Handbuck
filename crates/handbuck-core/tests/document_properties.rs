@@ -339,8 +339,8 @@ proptest! {
                         revision: 0,
                     }).expect("in bytes");
                     in_units.apply_in_units(&OperationInUnits {
-                        start: positions.bytes_to_units(range.start).expect("a position"),
-                        end: positions.bytes_to_units(range.end).expect("a position"),
+                        start: positions.bytes_to_units(range.start).expect("a position") as u64,
+                        end: positions.bytes_to_units(range.end).expect("a position") as u64,
                         text: put_in.clone(),
                         author: "outside".to_string(),
                         revision: 0,

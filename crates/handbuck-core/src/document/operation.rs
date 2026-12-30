@@ -34,12 +34,13 @@ pub struct Operation {
 }
 
 /// An operation as it crosses the `Bridge` and stands in a case file: its positions are in
-/// UTF-16 code units of the text of the revision it was made against.
+/// UTF-16 code units of the text of the revision it was made against. They are numbers of 64
+/// bits whatever the core counts in, so that both builds of the core read the same operations.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OperationInUnits {
-    pub start: usize,
-    pub end: usize,
+    pub start: u64,
+    pub end: u64,
     pub text: String,
     pub author: String,
     pub revision: u64,
@@ -98,23 +99,41 @@ pub struct Change {
 /// Moves a range over one operation that was applied after the range was made. The range and
 /// the operation are in the same unit. The rows are those of the table in the specification,
 /// and the first that holds is taken.
+///
+/// It never wraps: where a sum is a number the core cannot hold, the answer is
+/// `position_out_of_range`, never another place in the text.
 pub fn moved_over(range: Range<usize>, applied: &Applied) -> Result<Range<usize>, OperationError> {
-    let (start, end) = (applied.start, applied.start + applied.removed);
+    let does_not_fit = OperationError::Position(PositionError::OutOfRange);
     if applied.removed == 0 && applied.inserted == 0 {
         return Ok(range);
     }
-    if range.is_empty() && applied.removed == 0 && range.start == start {
-        let after = start + applied.inserted;
+    if range.is_empty() && applied.removed == 0 && range.start == applied.start {
+        let after = applied
+            .start
+            .checked_add(applied.inserted)
+            .ok_or(does_not_fit)?;
         return Ok(after..after);
     }
-    if range.end <= start {
+    if range.end <= applied.start {
         return Ok(range);
     }
-    if range.start >= end {
-        let moved = |at: usize| at - applied.removed + applied.inserted;
-        return Ok(moved(range.start)..moved(range.end));
+    // It starts at or after the end of what was replaced. That end is not computed: it need
+    // not be a number the core can hold.
+    if range.start >= applied.start && range.start - applied.start >= applied.removed {
+        let moved = |at: usize| {
+            at.checked_sub(applied.removed)
+                .and_then(|at| at.checked_add(applied.inserted))
+                .ok_or(does_not_fit)
+        };
+        return Ok(moved(range.start)?..moved(range.end)?);
     }
     Err(OperationError::OverlapsALaterChange)
+}
+
+/// A position of the core as a number of 64 bits. Where the core counts in more than 64 bits,
+/// a position that does not fit is past every text, and so is the largest number of 64 bits.
+fn in_64_bits(position: usize) -> u64 {
+    u64::try_from(position).unwrap_or(u64::MAX)
 }
 
 /// Refuses a text that may not be put into a document.
@@ -127,10 +146,12 @@ fn check_text(text: &str) -> Result<(), OperationError> {
 
 impl Document {
     /// Moves a range that was made against `revision` over everything applied since. `units`
-    /// says which of the two units the range is in.
+    /// says which of the two units the range is in. The range comes as numbers of 64 bits: it
+    /// is judged before it becomes numbers of the core.
     fn moved_to_now(
         &self,
-        mut range: Range<usize>,
+        start: u64,
+        end: u64,
         revision: u64,
         units: bool,
     ) -> Result<Range<usize>, OperationError> {
@@ -141,6 +162,16 @@ impl Document {
             .ok()
             .filter(|behind| *behind <= self.remembered.len())
             .ok_or(OperationError::RevisionTooOld)?;
+        // No text is longer than the limit, in bytes or in units, so no revision holds a
+        // position past it. Refused here, such a position is never moved, and what is moved
+        // stays far from the largest number the core can hold.
+        let in_a_text = |position: u64| {
+            usize::try_from(position)
+                .ok()
+                .filter(|position| *position <= SIZE_LIMIT)
+                .ok_or(OperationError::Position(PositionError::OutOfRange))
+        };
+        let mut range = in_a_text(start)?..in_a_text(end)?;
         if range.start > range.end {
             return Err(OperationError::Position(PositionError::OutOfRange));
         }
@@ -217,8 +248,10 @@ impl Document {
     /// Applies an operation. This and the two functions below are the only way a document
     /// changes, and all three end in the same replacement of a range.
     pub fn apply(&mut self, operation: &Operation) -> Result<Change, OperationError> {
+        let range = &operation.replacement.range;
         let range = self.moved_to_now(
-            operation.replacement.range.clone(),
+            in_64_bits(range.start),
+            in_64_bits(range.end),
             operation.revision,
             false,
         )?;
@@ -234,7 +267,7 @@ impl Document {
         if !matches!(operation.author.as_str(), "you" | "outside") {
             return Err(OperationError::AuthorUnknown);
         }
-        let units = self.moved_to_now(operation.start..operation.end, operation.revision, true)?;
+        let units = self.moved_to_now(operation.start, operation.end, operation.revision, true)?;
         let range = {
             let positions = Positions::of(&self.text);
             let ends = [
@@ -355,7 +388,7 @@ mod tests {
         }
     }
 
-    fn in_units(start: usize, end: usize, text: &str, revision: u64) -> OperationInUnits {
+    fn in_units(start: u64, end: u64, text: &str, revision: u64) -> OperationInUnits {
         OperationInUnits {
             start,
             end,
@@ -489,6 +522,100 @@ mod tests {
             code(&mut document, operation(1..2, "\0", 0)),
             "operation_text_is_not_text"
         );
+    }
+
+    /// Protects T2 and T9 (finding 1 of the review of 0.1.2): a late operation with a position
+    /// no text can hold is refused with `position_out_of_range`. It is not moved to somewhere
+    /// else, the core does not stop, and the text and the revision are as before.
+    #[test]
+    fn a_late_operation_with_a_position_no_text_can_hold_is_refused() {
+        for position in [usize::MAX, usize::MAX - 4, SIZE_LIMIT + 1] {
+            let mut document = document("abcdefgh");
+            document
+                .apply(&operation(0..0, "12345", 0))
+                .expect("an insertion");
+            let error = document
+                .apply(&operation(position..position, "X", 0))
+                .expect_err("a refusal in bytes");
+            assert_eq!(error.code(), "position_out_of_range", "{position}");
+            for in_64_bits in [position as u64, u64::MAX, u64::from(u32::MAX)] {
+                let error = document
+                    .apply_in_units(&in_units(in_64_bits, in_64_bits, "X", 0))
+                    .expect_err("a refusal in units");
+                assert_eq!(error.code(), "position_out_of_range", "{in_64_bits}");
+            }
+            assert_eq!(document.text(), "12345abcdefgh");
+            assert_eq!(document.revision(), 1);
+        }
+    }
+
+    /// Protects the order of refusals (finding 1 of the review of 0.1.2): a range that ends
+    /// past what any text can hold is refused before it is moved, so both builds of the core
+    /// give the same code whatever was applied in between. The largest position a text can
+    /// have is still moved, and judged by what it meets.
+    #[test]
+    fn a_position_no_text_can_hold_is_refused_before_it_is_moved() {
+        let mut document = document("abcdefghijklmnop");
+        document
+            .apply(&operation(0..0, "12345", 0))
+            .expect("an insertion");
+        document
+            .apply(&operation(10..11, "F", 1))
+            .expect("a replacement");
+        let code = |document: &mut Document, range: Range<usize>| {
+            document
+                .apply(&operation(range, "x", 0))
+                .expect_err("a refusal")
+                .code()
+        };
+        assert_eq!(
+            code(&mut document, 0..SIZE_LIMIT + 1),
+            "position_out_of_range"
+        );
+        assert_eq!(
+            code(&mut document, 0..SIZE_LIMIT),
+            "operation_overlaps_a_later_change"
+        );
+        assert_eq!(
+            code(&mut document, SIZE_LIMIT..SIZE_LIMIT),
+            "position_out_of_range"
+        );
+        assert_eq!(document.text(), "12345abcdeFghijklmnop");
+        assert_eq!(document.revision(), 2);
+    }
+
+    /// Protects T2 (finding 1 of the review of 0.1.2): moving a range never wraps and never
+    /// stops the core. Where a sum is a number the core cannot hold, the answer is
+    /// `position_out_of_range`; the largest number that still fits is moved.
+    #[test]
+    fn moving_a_range_never_wraps() {
+        let out = Err(OperationError::Position(PositionError::OutOfRange));
+        let largest = usize::MAX;
+        // Row 4: shifted past the largest number.
+        assert_eq!(moved_over(largest..largest, &applied(0, 0, 5)), out);
+        assert_eq!(moved_over(largest - 5..largest - 4, &applied(0, 0, 5)), out);
+        assert_eq!(moved_over(largest - 4..largest, &applied(0, 4, 5)), out);
+        // Row 2: an insertion at the place of an insertion.
+        assert_eq!(moved_over(largest..largest, &applied(largest, 0, 1)), out);
+        // What still fits is moved.
+        assert_eq!(
+            moved_over(largest - 5..largest - 5, &applied(0, 0, 5)),
+            Ok(largest..largest)
+        );
+        assert_eq!(
+            moved_over(largest..largest, &applied(0, 5, 0)),
+            Ok(largest - 5..largest - 5)
+        );
+        // An applied operation that itself reaches past the largest number moves nothing
+        // that lies before it.
+        assert_eq!(moved_over(7..9, &applied(largest, 1, 0)), Ok(7..9));
+        assert_eq!(moved_over(7..9, &applied(largest, 0, largest)), Ok(7..9));
+        assert_eq!(
+            moved_over(largest..largest, &applied(largest - 1, 2, 0)),
+            Err(OperationError::OverlapsALaterChange)
+        );
+        // A range that ends before it starts is no range: it is not moved below zero.
+        assert_eq!(moved_over(backwards(9, 3), &applied(2, 5, 0)), out);
     }
 
     /// Protects T9 and the code `document_too_large`: an operation that would make the

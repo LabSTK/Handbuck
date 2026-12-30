@@ -1,0 +1,19 @@
+{
+  "document": "abcdefgh",
+  "operations": [
+    {
+      "start": 0,
+      "end": 0,
+      "text": "12345",
+      "author": "you",
+      "revision": 0
+    },
+    {
+      "start": 18446744073709551615,
+      "end": 18446744073709551615,
+      "text": "X",
+      "author": "you",
+      "revision": 0
+    }
+  ]
+}

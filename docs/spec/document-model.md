@@ -204,15 +204,22 @@ An operation is refused, and the document is unchanged, for the first of these t
 | 1 | `author_unknown` | Across the `Bridge`: the author is not one of the two |
 | 2 | `revision_unknown` | The operation names a revision the document has not reached |
 | 3 | `revision_too_old` | More than 1,024 operations were applied since that revision |
-| 4 | `position_out_of_range` | The range ends before it starts |
+| 4 | `position_out_of_range` | The range ends before it starts, or it ends past 52,428,800. No text is longer than that, in bytes or in units, so no revision of any document holds such a position |
 | 5 | `operation_overlaps_a_later_change` | See revisions |
 | 6 | `position_out_of_range` | The range ends past the end of the text |
 | 7 | `position_inside_a_character` | The range starts or ends inside a character |
 | 8 | `operation_text_is_not_text` | The text holds a NUL |
 | 9 | `document_too_large` | The document would be larger than 50 MB afterwards |
 
+Row 4 stands before the operation is moved (revisions, below), so nothing is ever moved that
+could become a number the core cannot hold: a position that no text can hold is refused there,
+and is never applied somewhere else.
+
 An operation across the `Bridge` whose text is not valid Unicode is not an operation: the request
-that carries it cannot be read at all.
+that carries it cannot be read at all. The same holds for a `start`, an `end` or a `revision`
+that is not a whole number from 0 to 2^64 − 1. Every number in that range is read, and judged by
+the table above, alike by both builds of the core, although the WebAssembly core counts in
+numbers of 32 bits.
 
 ## Revisions
 
@@ -232,7 +239,9 @@ and then applied. For one operation `B` that was applied in between and replaced
 | 5 | Anything else: the two ranges share a byte, or one is an insertion strictly inside the other's range | Refused with `operation_overlaps_a_later_change` |
 
 **Moving one replacement over one applied operation is a function of its own**, and the document
-uses it. The document remembers the last 1,024 operations for late arrivals, as their positions
+uses it. It never wraps: handed a range or an applied operation whose sum is a number the core
+cannot hold, which the document never hands it, it answers `position_out_of_range`. The document
+remembers the last 1,024 operations for late arrivals, as their positions
 and lengths only, not their text, in bytes and in UTF-16 code units. Whoever keeps a replacement
 for longer than that, an inverse for undo above all, keeps it current with the same function as
 each later operation is applied, and then applies it against the current revision.
