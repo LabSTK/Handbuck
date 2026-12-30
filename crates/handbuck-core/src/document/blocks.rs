@@ -374,9 +374,15 @@ pub fn parse(text: &str) -> Parsed {
                     close(block, &mut open, &mut top);
                 }
             }
+            // A rule is the one block that no tag opens. It is held to the limit all the same.
             Event::Rule => {
+                let kind = if open.len() >= NESTING_LIMIT {
+                    BlockKind::TooDeep
+                } else {
+                    BlockKind::Rule
+                };
                 let block = Block {
-                    kind: BlockKind::Rule,
+                    kind,
                     range,
                     blocks: Vec::new(),
                 };
@@ -760,6 +766,25 @@ mod tests {
             assert_eq!(parsed.blocks[1].kind, BlockKind::Paragraph);
             assert_eq!(put_together(&text), text);
         }
+
+        // A rule is a block like any other (finding 8 of the review of 0.1.2): in 99 quotes
+        // it is at level 100 and a rule; in a hundred it would be at level 101, and is one
+        // block that is too deep.
+        let rule_in = |levels: usize| format!("{}---\n\nafter\n", "> ".repeat(levels));
+        let within = way_down(&rule_in(99));
+        assert_eq!(within.len(), 100);
+        assert_eq!(within[99].kind, BlockKind::Rule);
+        assert!(within.iter().all(|block| block.code().is_none()));
+        let way = way_down(&rule_in(100));
+        assert_eq!(way.len(), 101);
+        assert_eq!(way[100].kind, BlockKind::TooDeep);
+        assert_eq!(way[100].code(), Some("nesting_too_deep"));
+        assert_eq!(
+            way[100].range,
+            within[99].range.start + 2..within[99].range.end + 2
+        );
+        assert_eq!(parse(&rule_in(100)).blocks.len(), 2);
+        assert_eq!(put_together(&rule_in(100)), rule_in(100));
     }
 
     /// Protects the count of levels: every kind counts, so fifty lists inside each other, each

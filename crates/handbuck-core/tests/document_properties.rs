@@ -50,6 +50,7 @@ fn piece() -> impl Strategy<Value = String> {
         words().prop_map(|w| format!("[^note]: {w}\n    more of it\n\n    a second paragraph")),
         words().prop_map(|w| format!("---\ntitle: {w}\n---")),
         (3usize..110).prop_map(|levels| format!("{}deep", "> ".repeat(levels))),
+        (95usize..106).prop_map(|levels| format!("{}---", "> ".repeat(levels))),
         (2usize..60).prop_map(|levels| {
             (0..levels)
                 .map(|level| format!("{}- x\n", "  ".repeat(level)))

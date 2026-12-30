@@ -40,7 +40,9 @@ fn nesting_far_past_the_limit_opens_and_stops_at_the_limit() {
         .map(|level| format!("{}- x\n", "  ".repeat(level)))
         .collect();
     let mixed = format!("{}{}", "> - ".repeat(3000), "x\n");
-    for text in [quotes, lists, mixed] {
+    // A rule opens nothing, and is held to the limit all the same.
+    let rule = format!("{}---\n", "> ".repeat(100));
+    for text in [quotes, lists, mixed, rule] {
         check_blocks(&text);
         let parsed = parse(&text);
         assert_eq!(deepest(&parsed.blocks), 101);
