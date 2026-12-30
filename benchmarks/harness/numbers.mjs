@@ -2,15 +2,21 @@
 // compared with, and when it counts as worse. Kept free of files and clocks so that it can be
 // tested. `benchmarks/README.md` says the same in words.
 
-const round = (value) => Math.round(value * 10) / 10;
+/** A number of milliseconds with this many digits after the point. */
+const rounded = (value, digits) => Math.round(value * 10 ** digits) / 10 ** digits;
 
 /**
  * The summary of one measure over several runs. The spread is what "noise" means for it: the
  * highest run minus the lowest after the slowest and the fastest tenth of the runs are left out,
  * so that one slow run of ten cannot widen it. `left_out` says how many runs that was at each
  * end; with fewer than ten runs it is none.
+ *
+ * A summary is rounded to a tenth of a millisecond, which is fine for a step of hundreds of
+ * milliseconds. The measures of the core are fractions of one, so they are summarised with the
+ * three digits their program prints, and the summary then says so in `digits`.
  */
-export function summarise(values) {
+export function summarise(values, digits = 1) {
+  const round = (value) => rounded(value, digits);
   const sorted = values.filter((value) => typeof value === 'number' && Number.isFinite(value)).sort((a, b) => a - b);
   if (sorted.length === 0) return null;
   const middle = sorted.length / 2;
@@ -24,7 +30,20 @@ export function summarise(values) {
     max: round(sorted[sorted.length - 1]),
     spread: round(kept[kept.length - 1] - kept[0]),
     left_out: leftOut,
+    ...(digits === 1 ? {} : { digits }),
   };
+}
+
+/** One step of the rounding a summary was made with: a tenth, unless it names its digits. */
+const stepOf = (summary) => 10 ** -(summary.digits ?? 1);
+
+/**
+ * The noise between two summaries: the larger of their spreads, and never less than one step of
+ * the rounding of either. A median of 0.749 ms is recorded as 0.7 when it is rounded to a tenth,
+ * and 0.751 as 0.8: what the rounding may have hidden cannot be told from a slowdown.
+ */
+function noiseBetween(first, second) {
+  return Math.max(first.spread, second.spread, stepOf(first), stepOf(second));
 }
 
 const medianOf = (value) => (typeof value === 'number' ? value : value.median);
@@ -54,19 +73,20 @@ export function baseline(records, name) {
 /**
  * Compares a measure with its record. Lower is better for every measure. "Worse" means worse by
  * more than the noise: the new median is above the recorded one by more than the larger of the
- * two spreads. A summary without `left_out` was made when one slow run could still widen the
- * spread without limit (0.1.0), so its spread is not used.
+ * two spreads, and by more than one step of the rounding of either. A summary without `left_out`
+ * was made when one slow run could still widen the spread without limit (0.1.0), so its spread
+ * is not used.
  */
 export function compare(recorded, current) {
   if (!recorded || !current) return { verdict: 'no record' };
-  const noise = Math.max(current.spread, recorded.left_out === undefined ? 0 : recorded.spread);
-  const change = round(current.median - recorded.median);
+  const noise = noiseBetween(recorded.left_out === undefined ? { ...recorded, spread: 0 } : recorded, current);
+  const change = rounded(current.median - recorded.median, 3);
   return { verdict: change > noise ? 'worse' : 'within the noise', change, noise };
 }
 
-/** Whether two runs of the same benchmark agree: their medians differ by no more than the spread. */
+/** Whether two runs of the same benchmark agree: their medians differ by no more than the noise. */
 export function agree(first, second) {
-  return Math.abs(first.median - second.median) <= Math.max(first.spread, second.spread);
+  return Math.abs(first.median - second.median) <= noiseBetween(first, second);
 }
 
 /** A measure against its budget. A miss is reported; it does not fail a check by itself. */

@@ -47,6 +47,9 @@ try {
 }
 const APP_LAUNCHES = 20;
 const PAGE_VISITS = 10;
+// One start of the measuring program differs from the next by more than its runs differ among
+// themselves, so the core is measured in several starts and their runs are summarised together.
+const CORE_STARTS = 5;
 
 const budgets = JSON.parse(readFileSync(join(root, 'benchmarks', 'budgets.json'), 'utf8'));
 const expectedLine = `Version ${workspaceVersion()}`;
@@ -152,33 +155,37 @@ async function measurePage() {
 /**
  * The core by itself, on the generated documents: parsing, and one keystroke followed by parsing
  * again and comparing. It is timed by a program of its own, compiled as the core is for the
- * desktop app. No window is opened for it.
+ * desktop app, and started several times. No window is opened for it.
  */
 function measureCore() {
   const corpus = join(root, 'corpus', 'generated');
   writeCorpus(corpus);
   const documents = ['document', 'document-20k'].map((name) => `${name}=${join(corpus, `${name}.md`)}`);
-  const output = execFileSync(
-    process.env.CARGO ?? 'cargo',
-    [
-      'run',
-      '--release',
-      '--locked',
-      '--quiet',
-      '--package',
-      'handbuck-core',
-      '--example',
-      'measure',
-      '--',
-      ...documents,
-    ],
-    { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
-  );
+  let output = '';
+  for (let start = 0; start < CORE_STARTS; start++) {
+    output += execFileSync(
+      process.env.CARGO ?? 'cargo',
+      [
+        'run',
+        '--release',
+        '--locked',
+        '--quiet',
+        '--package',
+        'handbuck-core',
+        '--example',
+        'measure',
+        '--',
+        ...documents,
+      ],
+      // What the program says for a person, beside its measures, is shown for the last start only.
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', start === CORE_STARTS - 1 ? 'inherit' : 'ignore'] },
+    );
+  }
   return readCoreReport(output);
 }
 
 async function measure() {
-  console.log('the core, on the generated documents');
+  console.log(`the core, on the generated documents, ${CORE_STARTS} starts`);
   const core = measureCore();
   console.log(`the desktop app, ${APP_LAUNCHES} launches`);
   const app = await measureApp();

@@ -56,6 +56,62 @@ test('one slow run does not make a slowdown count as noise', () => {
   assert.equal(compare(recorded, twiceAsSlow).verdict, 'worse');
 });
 
+// Protects speed gate 2 (finding 7 of the review of 0.1.2): a difference smaller than the
+// rounding of a record is no slowdown. The record of 0.1.2 holds one keystroke in the core as
+// 0.7 ms with a spread of 0, both rounded to a tenth; fifty runs around 0.78 ms that differ by a
+// few thousandths were "worse by more than the noise" on about every second run.
+test('the noise is never less than one step of the rounding', () => {
+  const of012 = { runs: 50, median: 0.7, min: 0.7, max: 0.8, spread: 0, left_out: 5 };
+  const runs = Array.from({ length: 50 }, (_, run) => 0.776 + (run % 9) * 0.001);
+  const now = summarise(runs, 3);
+  assert.deepEqual(now, { runs: 50, median: 0.78, min: 0.776, max: 0.784, spread: 0.007, left_out: 5, digits: 3 });
+  assert.deepEqual(compare(of012, now), { verdict: 'within the noise', change: 0.08, noise: 0.1 });
+  // A keystroke that takes a third longer is still found.
+  const slower = summarise(
+    runs.map((run) => run + 0.25),
+    3,
+  );
+  assert.equal(compare(of012, slower).verdict, 'worse');
+  // Two runs agree by the same rule.
+  assert.equal(agree(of012, now), true);
+  assert.equal(agree(of012, slower), false);
+});
+
+// Protects speed gate 2 (finding 7 of the review of 0.1.2): the measures of the core are kept with
+// the three digits the measuring program prints, so that a tenth of a millisecond more in a step
+// of 0.7 ms is seen and is not rounded away. Between two such records the noise is their spread.
+test('a measure of the core keeps the digits it was measured with', () => {
+  assert.deepEqual(summarise([0.7812, 0.7794, 0.7801], 3), {
+    runs: 3,
+    median: 0.78,
+    min: 0.779,
+    max: 0.781,
+    spread: 0.002,
+    left_out: 0,
+    digits: 3,
+  });
+  // The steps of the app and of the page stay as they were: tenths, and no word about digits.
+  assert.deepEqual(summarise([0.7812, 0.7794, 0.7801]), {
+    runs: 3,
+    median: 0.8,
+    min: 0.8,
+    max: 0.8,
+    spread: 0,
+    left_out: 0,
+  });
+  const recorded = { runs: 250, median: 0.752, min: 0.7, max: 0.9, spread: 0.06, left_out: 25, digits: 3 };
+  assert.deepEqual(compare(recorded, { ...recorded, median: 0.81, spread: 0.05 }), {
+    verdict: 'within the noise',
+    change: 0.058,
+    noise: 0.06,
+  });
+  assert.equal(compare(recorded, { ...recorded, median: 0.83, spread: 0.05 }).verdict, 'worse');
+  // With no spread at all, the noise is one step of the finer rounding.
+  const still = { ...recorded, spread: 0 };
+  assert.equal(compare(still, { ...still, median: 0.753 }).verdict, 'within the noise');
+  assert.equal(compare(still, { ...still, median: 0.754 }).verdict, 'worse');
+});
+
 const shell = (median) => ({ runs: 20, median, min: median - 20, max: median + 20, spread: 36, left_out: 2 });
 
 // Protects speed gate 2 (finding 7 of the review of 0.1.0, and the owner's answer of 2026-12-27):

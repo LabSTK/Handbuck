@@ -52,8 +52,10 @@ since the browser started to load it; for the core, the time one call took.
 
 The measures of the core are taken by a program of its own, `crates/handbuck-core/examples/measure.rs`,
 which the harness compiles as the core is compiled for the desktop app and runs on the generated
-corpus: fifty runs of each, after one that is left out. It opens no window. It also says, without
-recording it, how long the operation alone took, in bytes and in units. **The core as WebAssembly is not timed**: that
+corpus. **It is started five times**, and each start takes fifty runs of each measure after one
+that is left out; the 250 runs of a measure are summarised together (see "Noise"). It opens no
+window. It also says, without recording it, how long the operation alone took, in bytes and in
+units. **The core as WebAssembly is not timed**: that
 needs a way into the page's core that only measures, and the page has none.
 
 Each start is a warm start. A cold start needs a restart of the machine and is measured only when
@@ -71,6 +73,21 @@ means here.
 - Two runs **agree** when their medians differ by no more than the larger of their spreads.
 - A step is **worse** when its median is above the recorded median by more than the larger of the
   two spreads.
+- **The noise is never taken as less than one step of the rounding** of either summary. A summary
+  is rounded to a tenth of a millisecond. The record of 0.1.2 holds one keystroke in the core as
+  0.7 ms with a spread of 0; a later run at 0.78 ms was "worse", for a difference the rounding of
+  the record may have made by itself.
+
+**The measures of the core keep three digits**, those their program prints, and their summary
+says so (`"digits": 3`): a step of 0.7 ms rounded to a tenth could get a seventh slower unseen.
+
+**The spread of a measure of the core holds more than one start of its program.** One start
+differs from the next by more than its fifty runs differ among themselves: eight starts gave
+medians from 0.638 to 0.738 ms for one keystroke, each with a spread of 0.02 to 0.11 ms, and
+judged against the lowest of them one of the eight was "worse" with nothing changed. Summarised
+over five starts, eight measurements gave medians from 0.650 to 0.672 ms with a spread of
+0.07 ms each, and none was worse than another. A step of the app has no such trouble: each of
+its twenty launches is a start of its own.
 
 ## What a number is compared with
 

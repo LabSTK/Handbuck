@@ -4,12 +4,18 @@
 
 import { summarise } from './numbers.mjs';
 
+/** The digits after the point that the measuring program prints, and a summary of its runs keeps. */
+const DIGITS = 3;
+
 /**
  * The measures in the output of the measuring program: one line of JSON for each,
- * `{ "measure": "core.parse.document", "runs": [1.2, 1.1] }`, with every run in milliseconds.
+ * `{ "measure": "core.parse.document", "runs": [1.234, 1.198] }`, with every run in
+ * milliseconds. The output of several starts of the program may follow each other: the runs of
+ * one measure are then summarised together, so that the spread also holds what one start
+ * differs from the next by.
  */
 export function readCoreReport(output) {
-  const measures = {};
+  const runs = {};
   for (const line of output.split('\n')) {
     if (line.trim() === '') continue;
     let one;
@@ -18,10 +24,10 @@ export function readCoreReport(output) {
     } catch {
       one = null;
     }
-    const summary = typeof one?.measure === 'string' && Array.isArray(one.runs) ? summarise(one.runs) : null;
-    if (summary === null) throw new Error(`the measuring program printed a line that is not a measure: ${line}`);
-    measures[one.measure] = summary;
+    const measured = typeof one?.measure === 'string' && Array.isArray(one.runs) && summarise(one.runs) !== null;
+    if (!measured) throw new Error(`the measuring program printed a line that is not a measure: ${line}`);
+    runs[one.measure] = [...(runs[one.measure] ?? []), ...one.runs];
   }
-  if (Object.keys(measures).length === 0) throw new Error('the measuring program printed no measure');
-  return measures;
+  if (Object.keys(runs).length === 0) throw new Error('the measuring program printed no measure');
+  return Object.fromEntries(Object.entries(runs).map(([measure, all]) => [measure, summarise(all, DIGITS)]));
 }
