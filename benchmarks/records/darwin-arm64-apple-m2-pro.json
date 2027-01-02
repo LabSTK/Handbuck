@@ -500,5 +500,205 @@
       "page.files.bytes": 144358,
       "page.files.compressed.bytes": 56034
     }
+  },
+  {
+    "date": "2027-01-02",
+    "version": "0.1.4",
+    "commit": "1a0528a",
+    "accepted": [
+      "page.first-visit-20mbps.version"
+    ],
+    "measures": {
+      "core.parse.document": {
+        "runs": 250,
+        "median": 0.889,
+        "min": 0.716,
+        "max": 1.183,
+        "spread": 0.288,
+        "left_out": 25,
+        "digits": 3
+      },
+      "core.render-first-screen.document": {
+        "runs": 250,
+        "median": 0.393,
+        "min": 0.372,
+        "max": 0.556,
+        "spread": 0.031,
+        "left_out": 25,
+        "digits": 3
+      },
+      "core.render-one-block.document": {
+        "runs": 250,
+        "median": 0.435,
+        "min": 0.414,
+        "max": 0.543,
+        "spread": 0.032,
+        "left_out": 25,
+        "digits": 3
+      },
+      "core.edit.document": {
+        "runs": 250,
+        "median": 0.753,
+        "min": 0.713,
+        "max": 0.93,
+        "spread": 0.071,
+        "left_out": 25,
+        "digits": 3
+      },
+      "core.keystroke.document": {
+        "runs": 250,
+        "median": 0.732,
+        "min": 0.721,
+        "max": 0.858,
+        "spread": 0.06,
+        "left_out": 25,
+        "digits": 3
+      },
+      "core.parse.document-20k": {
+        "runs": 250,
+        "median": 7.521,
+        "min": 7.428,
+        "max": 8.14,
+        "spread": 0.297,
+        "left_out": 25,
+        "digits": 3
+      },
+      "core.render-first-screen.document-20k": {
+        "runs": 250,
+        "median": 3.274,
+        "min": 3.148,
+        "max": 3.643,
+        "spread": 0.257,
+        "left_out": 25,
+        "digits": 3
+      },
+      "core.render-one-block.document-20k": {
+        "runs": 250,
+        "median": 4.562,
+        "min": 4.448,
+        "max": 5.014,
+        "spread": 0.292,
+        "left_out": 25,
+        "digits": 3
+      },
+      "core.edit.document-20k": {
+        "runs": 250,
+        "median": 7.695,
+        "min": 7.522,
+        "max": 9.154,
+        "spread": 0.779,
+        "left_out": 25,
+        "digits": 3
+      },
+      "core.keystroke.document-20k": {
+        "runs": 250,
+        "median": 7.653,
+        "min": 7.551,
+        "max": 8.865,
+        "spread": 0.569,
+        "left_out": 25,
+        "digits": 3
+      },
+      "app.main": {
+        "runs": 20,
+        "median": 6.5,
+        "min": 5.8,
+        "max": 7.5,
+        "spread": 1.1,
+        "left_out": 2
+      },
+      "app.setup": {
+        "runs": 20,
+        "median": 117.7,
+        "min": 103.9,
+        "max": 136.6,
+        "spread": 16.6,
+        "left_out": 2
+      },
+      "app.window": {
+        "runs": 20,
+        "median": 218.6,
+        "min": 206.7,
+        "max": 241.8,
+        "spread": 18.1,
+        "left_out": 2
+      },
+      "app.script": {
+        "runs": 20,
+        "median": 348.5,
+        "min": 335,
+        "max": 376,
+        "spread": 20,
+        "left_out": 2
+      },
+      "app.shell": {
+        "runs": 20,
+        "median": 402.5,
+        "min": 377,
+        "max": 421,
+        "spread": 31,
+        "left_out": 2
+      },
+      "app.version": {
+        "runs": 20,
+        "median": 436.5,
+        "min": 410,
+        "max": 454,
+        "spread": 31,
+        "left_out": 2
+      },
+      "app.bytes": 3772447,
+      "page.first-visit.script": {
+        "runs": 10,
+        "median": 13.5,
+        "min": 10.7,
+        "max": 16,
+        "spread": 1.3,
+        "left_out": 1
+      },
+      "page.first-visit.shell": {
+        "runs": 10,
+        "median": 33.9,
+        "min": 24.7,
+        "max": 38.6,
+        "spread": 4.4,
+        "left_out": 1
+      },
+      "page.first-visit.version": {
+        "runs": 10,
+        "median": 67.4,
+        "min": 64.5,
+        "max": 102.8,
+        "spread": 6,
+        "left_out": 1
+      },
+      "page.first-visit-20mbps.shell": {
+        "runs": 10,
+        "median": 85.3,
+        "min": 75.1,
+        "max": 86.9,
+        "spread": 7.1,
+        "left_out": 1
+      },
+      "page.first-visit-20mbps.version": {
+        "runs": 10,
+        "median": 202.3,
+        "min": 195.3,
+        "max": 209.5,
+        "spread": 6.8,
+        "left_out": 1
+      },
+      "page.repeat-visit.version": {
+        "runs": 10,
+        "median": 63.5,
+        "min": 45.6,
+        "max": 68,
+        "spread": 12.5,
+        "left_out": 1
+      },
+      "page.download.bytes": 159581,
+      "page.files.bytes": 438243,
+      "page.files.compressed.bytes": 160947
+    }
   }
 ]

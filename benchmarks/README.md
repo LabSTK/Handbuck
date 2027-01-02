@@ -37,6 +37,8 @@ since the browser started to load it; for the core, the time one call took.
 | `core.parse.document`, `core.parse.document-20k` | The core by itself parses the generated document of 2,007 lines, and the one of 20,004 lines, into blocks |
 | `core.edit.document`, `core.edit.document-20k` | One keystroke in the middle of that document, in the core by itself, with its position in bytes: the operation, parsing the whole document again, and comparing the new list of blocks with the old one |
 | `core.keystroke.document`, `core.keystroke.document-20k` | The same keystroke as the page sends it (since 0.1.3): with its position in UTF-16 code units, through the function the `Bridge` calls, each keystroke one letter further on. It is the number to set against the budget of a keystroke |
+| `core.render-first-screen.document`, `core.render-first-screen.document-20k` | The first screenful of that document as HTML (since 0.1.4): the pieces of its first 40 top-level blocks, from a document that is parsed already |
+| `core.render-one-block.document`, `core.render-one-block.document-20k` | One top-level block in the middle of that document as HTML (since 0.1.4), as after a change to it |
 | `app.main` | The first line of the program's own code |
 | `app.setup` | Tauri has started and hands over to the shell |
 | `app.window` | The window, with its web view, is made: the call that makes it has returned. It is the number set against the budget "window on screen"; when the first picture is drawn is not measured (`docs/speed.md`) |

@@ -43,7 +43,7 @@ is stated here with its number and the reason, and the owner decides whether it 
 | What | Budget | Status |
 |---|---|---|
 | The app | Under 15 MB | Within: 3.6 MB (0.1.1, macOS, the debug build). The program of the release build is 50 KB smaller |
-| The browser version, downloaded before the first document shows | Under 1 MB compressed | Within: 55 KB (0.1.3), of which the core is about 45 KB; it was 47 KB in 0.1.1. The page's icon, 540 bytes, is fetched by the browser afterwards and is not in this number |
+| The browser version, downloaded before the first document shows | Under 1 MB compressed | Within: 160 KB (0.1.4), of which the core is about 150 KB; it was 55 KB in 0.1.3, before the Markdown parser was in the page. The page's icon, 540 bytes, is fetched by the browser afterwards and is not in this number |
 | The browser version, first visit at 20 Mbps, to everything on screen | Under 0.5 s | Within: 146 ms (0.1.1), with no document |
 
 ## Where the start goes
@@ -107,8 +107,33 @@ document of 20,004 lines, which runs long enough, shows it (7.4 ms in the record
 in that of 0.1.3, and 6.8 to 6.9 in six other measurements of that evening). The measuring
 program should run for a while before its first measure; that is not done yet.
 
-None of this runs in the app yet: no window uses the document model, and nothing was added
-between launch and the first document.
+### A document's blocks as HTML
+
+Since 0.1.4 the core turns blocks into HTML, and two measures time it, on a document that is
+parsed already. The numbers are those of 0.1.4: medians of 250 runs.
+
+| What | 2,007 lines (0.2 MB) | 20,004 lines (2 MB) |
+|---|---|---|
+| The first screenful as HTML: the pieces of the first 40 top-level blocks | 0.39 ms | 3.3 ms |
+| One block in the middle as HTML, as after a change to it | 0.44 ms | 4.6 ms |
+
+**One block costs most of a parse.** A link, a footnote and the name of a heading belong to the
+whole document, and the parser reads all of it before it reports the first block; the core does
+not guess at what a block would be by itself. For the first screenful the core stops listening
+when the screenful is written, which is why it is cheaper than a block in the middle. Writing
+the HTML itself is a small part of either number.
+
+**What this decides.** For a document of a few thousand lines nothing: half a millisecond. In
+the 20,004-line document a keystroke is 7.7 ms to apply, parse again and compare, and 4.6 ms
+more to write the block that changed: 12.3 ms of a frame of 16.7 ms in the native core, before
+the answer crosses the `Bridge` and the page paints. The two steps each parse the document, so
+one parse of the two can be saved by doing them in one pass; that is not built. The phase that
+builds the source editor measures this in the browser first, where it is not known, as it
+has to for parsing.
+
+None of this runs in the app yet: no window uses the document model or the renderer, and
+nothing was added between launch and the first document. **It is in the page's core**, which is
+why the page downloads more (below).
 
 ## What the window number is
 
@@ -166,7 +191,7 @@ brackets. For 0.1.0 the spread is the highest run minus the lowest. From 0.1.1 o
 the fastest tenth of the runs are left out of it, so that one slow run cannot widen it
 ([benchmarks/README.md](../benchmarks/README.md), "Noise").
 
-No worse number has been accepted so far.
+One worse number has been accepted so far: the page's first visit on a line of 20 Mbps, in 0.1.4 (below).
 
 ### Apple M2 Pro, macOS (`darwin-arm64-apple-m2-pro`)
 
@@ -176,6 +201,7 @@ No worse number has been accepted so far.
 | 0.1.1 | 2026-12-27 | 218 (14) | 402 (26) | 435 (24) | 3.6 MB | 37 (12) | 146 (8) | 47 KB |
 | 0.1.2 | 2026-12-29 | 230 (19) | 420 (26) | 453 (26) | 3.6 MB | 34 (7) | 152 (12) | 55 KB |
 | 0.1.3 | 2026-12-30 | 218 (17) | 401 (10) | 435 (10) | 3.6 MB | 55 (6), a frame late: see below | 168 (7), a frame late | 55 KB |
+| 0.1.4 | 2027-01-02 | 219 (18) | 403 (31) | 437 (31) | 3.6 MB | 34 (4) | **202 (7), accepted: see below** | **160 KB** |
 
 The core by itself. "Keystroke" is the one with its position in bytes; "as the page sends it" is
 measured since 0.1.3. From 0.1.3 on these are kept with three digits and summarised over five
@@ -185,6 +211,13 @@ starts of the measuring program ([benchmarks/README.md](../benchmarks/README.md)
 |---|---|---|---|---|---|---|---|
 | 0.1.2 | 2026-12-29 | 0.7 (0.3) | 0.7 (0) | | 7.4 (0.3) | 8.3 (0.8) | |
 | 0.1.3 | 2026-12-30 | 0.770 (0.183) | 0.688 (0.094) | 0.661 (0.102) | 7.085 (0.566) | 7.233 (0.981) | 7.290 (0.956) |
+| 0.1.4 | 2027-01-02 | 0.889 (0.288) | 0.753 (0.071) | 0.732 (0.060) | 7.521 (0.297) | 7.695 (0.779) | 7.653 (0.569) |
+
+A document's blocks as HTML, measured since 0.1.4.
+
+| Version | Date | First screenful, 2,007 lines | One block, 2,007 lines | First screenful, 20,004 lines | One block, 20,004 lines |
+|---|---|---|---|---|---|
+| 0.1.4 | 2027-01-02 | 0.393 (0.031) | 0.435 (0.032) | 3.274 (0.257) | 4.562 (0.292) |
 
 For 0.1.0 a second run on the same day agreed within the spread for every step: window 220, shell
 402, version 436.
@@ -266,3 +299,26 @@ larger.
 
 Not measured: a cold start after a restart of the machine, anything on Windows or Linux, and the
 core as WebAssembly.
+
+**One worse number was accepted, in 0.1.4** (the owner, 2027-01-02): a first visit of the page
+on a line of 20 Mbps, to everything on screen, takes 202 ms where the lowest record was 146 ms
+(0.1.1). Nothing got slower: the page downloads 105 KB more, which at 20 Mbps is 42 ms, and the
+step lands a frame later for it. The 105 KB are the Markdown parser. Until 0.1.4 nothing the
+page could ask of its core needed the parser, so the build left it out; since 0.1.4 the page's
+core runs the rendering cases, and the page needs the parser for any document it will show. The
+budget for that step is 500 ms. It is recorded as accepted, so later versions are compared with
+202 ms for it.
+
+**What 0.1.4 adds in size.** To the app: nothing, 3,772,447 bytes as before; no window calls
+the renderer, so the program does not hold it. To what a first visit of the page downloads
+until everything is on screen: 104,913 bytes, 159,581 in all. The files of the page are 438,243
+bytes, 293,885 more. Nearly all of it is the parser, with its tables of the characters HTML
+names and of how Unicode folds capitals. **The reader of raw HTML, which a sanitiser library
+would have been in its place, is 14 KB of the core as WebAssembly, 6 KB compressed**: the core
+was built once without it to measure that (451,155 bytes with it and 436,846 without, before
+the step that prepares it for the page).
+
+**The other numbers of 0.1.4** are within the noise of the lowest records. The core's numbers
+for parsing and for a keystroke came out 0.07 to 0.46 ms above those of 0.1.3, inside their
+spread; parsing does a little more since 0.1.4, because it gathers what every heading reads as
+and gives it its name.
