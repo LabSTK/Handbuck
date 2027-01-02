@@ -7,7 +7,6 @@ anyone's work**: this repository is public.
 |---|---|---|
 | Generated documents | `corpus/generated/`, made by `node corpus/generate.mjs` | No. They are the same in every run, so they are made when needed |
 | Real documents from public repositories, at pinned commits | `corpus/fetched/`, from P02 | No. Fetched by an explicit command, never by a check |
-| The examples of the CommonMark and GitHub specifications | here, from P02, with their licences in `NOTICE` | Yes |
 | Variants of the generated documents | `corpus/generated/variants/`, made by the same command from `corpus/variants.mjs` | No. They are the same in every run too |
 | Hostile documents | made inside the tests that need them (`crates/handbuck-core/tests/`) | No |
 
