@@ -6,6 +6,11 @@ The guide for people who use Handbuck starts when there is something to use. The
 Until then: [README.md](../../README.md) says how to build and check the repository, and
 [CHANGELOG.md](../../CHANGELOG.md) says what each version holds.
 
+## Pages
+
+- [The format](the-format.md): what a document may hold and how it is shown, for people and
+  agents who write these files with other tools.
+
 ## What does not work in a browser
 
 Nothing differs yet: the desktop app and the browser version show the same window. From the
