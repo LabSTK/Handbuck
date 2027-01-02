@@ -4,6 +4,49 @@ Every version of Handbuck, newest first. A `0.x` version promises nothing: a for
 command may change between any two of them. The documents themselves are plain Markdown and are
 never at risk from that.
 
+## 0.1.4 — 2027-01-02
+
+The Markdown profile and rendering. The core turns the blocks of a document into HTML that is
+safe to put on a page. No document is opened yet, and no window shows one.
+
+- **The profile is specified** (`docs/spec/markdown-profile.md`): CommonMark with GitHub's
+  tables, task lists, strikethrough, footnotes and callouts; frontmatter; `mermaid` blocks;
+  `<details>`, `<mark>`, `<sub>`, `<sup>` and `<img width>`; and what is left alone and shown as
+  it is written. `docs/guide/the-format.md` says the same for people and agents who write these
+  files with other tools.
+- **A document's blocks as HTML.** One piece for each top-level block, or for a run of blocks
+  that belong together, as a `<details>` opened in one block and closed in a later one. The
+  pieces can be asked for some blocks only. The same text gives the same HTML each time, in both
+  builds of the core.
+- **Raw HTML is shown through a fixed list of tags and attributes**, by a reader of tags of the
+  core's own and no library (`docs/adr/0005-raw-html-is-read-by-the-core-itself.md`). A tag off
+  the list is shown as text. A tag left open is closed where its paragraph or block ends. An
+  HTML comment is shown as a note.
+- **An address is checked before it becomes a link or an image**: `http`, `https` and `mailto`
+  for a link, `http` and `https` for an image, and anything relative. Everything else,
+  `javascript:` and `data:` among them, is shown as text.
+- **No image loads by itself.** The HTML of an image holds no `src`: a local image is a path for
+  the interface to load, a remote one is marked and waits.
+- **Frontmatter is only at the very top of a document.** The same lines further down are a rule
+  and a heading, as in CommonMark; the model of 0.1.3 took them for frontmatter too. Its
+  settings are read by the core itself, for `name: value` and simple lists; anything else in it
+  is shown as its source.
+- **Headings have names**, by GitHub's rule, so that `report.md#budget` leads to the same place
+  here and there. A heading whose name changes because of a heading above it is reported as
+  changed. The outline lists the headings and the spots made with `<a id="…">`.
+- **Math is shown as it is typed.** In 0.1.3 the parser read the stars and underscores between
+  two dollar signs as emphasis. `[[Page]]` is a link.
+- Rendering cases are a kind of conformance case (`docs/spec/conformance.md`): thirty, written
+  by hand, that both builds of the core pass. Sixty known ways to smuggle script into HTML and
+  thousands of pieces of generated HTML soup are held to the list by an HTML reader that is not
+  our own, in the tests only.
+- The generated corpus has a ninth variant, `readme`, with the habits of real READMEs written
+  into it. No test document and no expected result comes from the web
+  (`docs/adr/0006-the-rendering-cases-are-our-own.md`).
+- **The page downloads 160 KB before everything is on screen, 105 KB more than in 0.1.3**: the
+  Markdown parser is in the page's core now. A first visit on a line of 20 Mbps takes about
+  200 ms where it took 146 ms; the owner accepted that number. The app is the same size.
+
 ## 0.1.3 — 2026-12-30
 
 The fixes from the review of 0.1.2. No document is opened yet.
