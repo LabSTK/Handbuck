@@ -14,8 +14,8 @@ use common::{
 };
 use handbuck_core::document::{Document, LineEnding, parse};
 
-/// How many documents the corpus holds: 247 generated ones, and each again in 8 variants.
-const DOCUMENTS: usize = 247 * 9;
+/// How many documents the corpus holds: 247 generated ones, and each again in 9 variants.
+const DOCUMENTS: usize = 247 * 10;
 /// A document above this size, in bytes, is one of the nine of 20,000 lines.
 const LARGE: usize = 1024 * 1024;
 
@@ -128,7 +128,7 @@ fn check_document(parts: &[String], file: &Path) -> usize {
 }
 
 /// Protects T1 and T2 over the whole corpus (the acceptance of the model): for each of its
-/// 2,223 documents the blocks and gaps are the text, and every block of it can be deleted with
+/// 2,470 documents the blocks and gaps are the text, and every block of it can be deleted with
 /// the rest unchanged, byte for byte.
 #[test]
 #[ignore = "slow"]
@@ -175,5 +175,5 @@ fn the_properties_hold_for_every_document_of_the_corpus() {
     );
     // The corpus is pinned by a hash, so the number of blocks is one number. A parser that
     // sees other blocks in it changes this on purpose.
-    assert_eq!(blocks, 96_208, "the blocks that were edited");
+    assert_eq!(blocks, 122_468, "the blocks that were edited");
 }

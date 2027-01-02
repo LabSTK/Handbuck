@@ -6,7 +6,6 @@ anyone's work**: this repository is public.
 | What | Where | Tracked by git |
 |---|---|---|
 | Generated documents | `corpus/generated/`, made by `node corpus/generate.mjs` | No. They are the same in every run, so they are made when needed |
-| Real documents from public repositories, at pinned commits | `corpus/fetched/`, from P02 | No. Fetched by an explicit command, never by a check |
 | Variants of the generated documents | `corpus/generated/variants/`, made by the same command from `corpus/variants.mjs` | No. They are the same in every run too |
 | Hostile documents | made inside the tests that need them (`crates/handbuck-core/tests/`) | No |
 
@@ -41,8 +40,14 @@ and one paragraph each.
 | `emoji` | An emoji and a letter built from two characters in every line that has a word, so in every kind of block |
 | `footnotes` | Footnotes: defined under their paragraph, at the end, over two lines, used without a definition, defined without a use |
 | `link-definitions` | Every link is a reference, with its definition at the end or under the first heading |
+| `readme` | The habits of a README as people and their tools write them: a centred opening in raw HTML with badges and a logo for a light and a dark screen, a paragraph in HTML that nobody closes, HTML comments, sections that open and close, a table in HTML with Markdown in its cells, a tag left open, forty-two link definitions at the end, and the marks of other dialects. Since 0.1.4, for the renderer |
 
 `corpus/variants.test.mjs` pins their bytes by a hash, as for the documents they are made from.
+
+**No test document comes from the web** (the owner, 2027-01-02;
+[decision 0006](../docs/adr/0006-the-rendering-cases-are-our-own.md)). What real files would
+have shown the renderer is written into the `readme` variant by hand, and a habit that turns up
+later is added there.
 
 ## Git must not touch the bytes
 

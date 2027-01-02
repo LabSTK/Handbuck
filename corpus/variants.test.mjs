@@ -16,7 +16,50 @@ const original = new Map(generate()).get('document.md');
 // Protects the corpus: the variants are the same bytes in every run and on every machine, like
 // the documents they are made from. A change to one byte fails here and is then made on purpose.
 test('the variants of the corpus are the bytes they have always been', () => {
-  assert.equal(digest(variants()), '55097ce748bbdd0edcefe8fbf96fc31832eb5e193240d3af1010363ec66c2cc9');
+  // The eight variants of 0.1.2 are pinned by themselves, so that a variant added later leaves
+  // their hash as it was.
+  const isReadme = ([path]) => path.startsWith('variants/readme/');
+  assert.equal(
+    digest(variants().filter((file) => !isReadme(file))),
+    '55097ce748bbdd0edcefe8fbf96fc31832eb5e193240d3af1010363ec66c2cc9',
+  );
+  assert.equal(digest(variants().filter(isReadme)), 'b8fd0228d821806cb46076248374adaaf68496c0a869c0c9c6b0e05a803614b2');
+});
+
+// Protects T6 and T3 for the renderer (decision record 0006): no test document comes from the
+// web, so the habits of real READMEs are written into this variant, and each must be in it.
+test('the readme variant holds the habits of a README', () => {
+  const document = of('readme');
+  for (const habit of [
+    '<!-- This file is generated.',
+    '<div align="center">\n\n<picture>',
+    '<source media="(prefers-color-scheme: dark)" srcset=',
+    '[![build][build-badge]][build]',
+    '<a href="https://example.com/chat"><img src=',
+    '<p align="center">\n',
+    '> [!TIP] Read this first',
+    ':::note',
+    '{% include "x.md" %}',
+    '{#install .wide}',
+    '$x_1 + x_2$',
+    '[[Another page]]',
+    '<details>\n<summary>Section 1</summary>\n\n## ',
+    '\n</details>\n',
+    '<!-- section 2 -->',
+    '<kbd>Ctrl</kbd>',
+    '<b>Nobody closes this [ref-',
+    '<td valign="top" style="width: 50%">\n\n- right',
+    '</table>\n\n</div>\n',
+    '[build-badge]: https://example.com/badge/build.svg "Build"',
+    '[ref-40]: https://example.com/ref/40\n',
+  ]) {
+    assert.ok(document.includes(habit), `the readme variant has no ${habit}`);
+  }
+  // Every section that is opened is closed, and nothing of the document it was made from is lost.
+  assert.equal(document.split('<details>').length, document.split('</details>').length);
+  for (const line of original.split('\n').filter((line) => /^#+ /.test(line))) {
+    assert.ok(document.includes(`\n${line}\n`), `the heading ${line} is gone`);
+  }
 });
 
 // Protects the corpus: every generated document has every variant, named with `/` on every system.
@@ -31,6 +74,7 @@ test('every generated document has every variant', () => {
     'emoji',
     'footnotes',
     'link-definitions',
+    'readme',
   ]);
   assert.equal(made.size, generate().length * names.length);
   assert.deepEqual(

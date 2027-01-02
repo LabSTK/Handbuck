@@ -80,6 +80,91 @@ function linkDefinitions(content) {
   return `${lines.join('\n')}\n${rest.length > 0 ? `\n${rest.join('\n')}\n` : ''}`;
 }
 
+/**
+ * The habits of a README as people and their tools write them, around and inside the document:
+ * a centred opening in raw HTML with badges and a logo for a light and a dark screen, a
+ * paragraph in HTML that nobody closes, HTML comments, sections that open and close, a table in
+ * HTML with Markdown in its cells, a tag left open, many link definitions at the end, and the
+ * marks of other dialects. All of it is written here: nothing is taken from a real file.
+ */
+function readme(content) {
+  const opening = [
+    '<!-- This file is generated. markdownlint-disable MD033 MD041 -->',
+    '',
+    '<div align="center">',
+    '',
+    '<picture>',
+    '  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">',
+    '  <img src="docs/logo.svg" alt="The handbook" width="240">',
+    '</picture>',
+    '',
+    '[![build][build-badge]][build] [![licence](https://example.com/badge/licence.svg)](LICENSE)',
+    '<a href="https://example.com/chat"><img src="https://example.com/badge/chat.svg" alt="chat" height="20"></a>',
+    '',
+    '**[Read](docs/) · [Install](#install) · <a href="https://example.com" target="_blank">Site</a>**',
+    '',
+    '</div>',
+    '',
+    '<p align="center">',
+    '  <b>A handbook</b> for the <i>team</i>.<br>',
+    '  <sub>Made with care</sub>',
+    '',
+    '> [!TIP] Read this first',
+    '> A callout with a title, as another tool writes it.',
+    '',
+    ':::note',
+    'A container of another dialect, with {{ a.template | tag }} and {% include "x.md" %}.',
+    ':::',
+    '',
+    '## Install {#install .wide}',
+    '',
+    'It costs $5 and $6, or $x_1 + x_2$ in math. See [[Another page]] and ![[an embedded page]].',
+    '',
+  ];
+  const ending = [
+    '<table>',
+    '<tr>',
+    '<td>',
+    '',
+    '**Left** cell with `code`',
+    '',
+    '</td>',
+    '<td valign="top" style="width: 50%">',
+    '',
+    '- right',
+    '- cell',
+    '',
+    '</td>',
+    '</tr>',
+    '</table>',
+    '',
+    '</div>',
+    '',
+    '[build]: https://example.com/build',
+    '[build-badge]: https://example.com/badge/build.svg "Build"',
+    ...Array.from({ length: 40 }, (_, at) => `[ref-${at + 1}]: https://example.com/ref/${at + 1}`),
+  ];
+  let section = 0;
+  let paragraph = 0;
+  let open = false;
+  const body = eachLine(content.replace(/\n+$/, ''), (line, insideCode) => {
+    if (!insideCode && /^## /.test(line)) {
+      section++;
+      const before = open ? ['</details>', ''] : [];
+      open = section % 3 === 1;
+      if (open) return [...before, '<details>', `<summary>Section ${section}</summary>`, '', line];
+      if (section % 3 === 2) return [...before, `<!-- section ${section} -->`, '', line];
+      return [...before, line];
+    }
+    if (!isParagraph(line, insideCode)) return [line];
+    paragraph++;
+    if (paragraph % 7 === 3) return [`${line} Press <kbd>Ctrl</kbd>+<kbd>K</kbd> for H<sub>2</sub>O.<br>`];
+    if (paragraph % 7 === 5) return [`${line} <b>Nobody closes this [ref-${(paragraph % 40) + 1}].`];
+    return [line];
+  });
+  return `${opening.join('\n')}\n${body}\n\n${open ? '</details>\n\n' : ''}${ending.join('\n')}\n`;
+}
+
 /** Each variant by its name: what it makes of one generated document. */
 export const VARIANTS = {
   crlf: (content) => content.replaceAll('\n', '\r\n'),
@@ -90,6 +175,7 @@ export const VARIANTS = {
   emoji,
   footnotes,
   'link-definitions': linkDefinitions,
+  readme,
 };
 
 /**

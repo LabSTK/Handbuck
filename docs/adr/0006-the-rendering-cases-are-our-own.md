@@ -1,4 +1,4 @@
-# 0006 — The rendering cases are our own
+# 0006 — The rendering cases and the test documents are our own
 
 **Date:** 2027-01-02
 **Status:** accepted
@@ -40,5 +40,12 @@ is Handbuck's own is the step from there to HTML, which nobody else's examples d
 - `NOTICE` names neither specification, and the corpus holds neither.
 - `docs/spec/markdown-profile.md` lists by hand where the profile differs from the two
   specifications.
-- Worth opening again if a fault is found that an example of either specification would have
-  caught.
+- **No test document comes from the web either** (the owner, the same day). The design had the
+  corpus hold real documents from public repositories, fetched by a command at pinned commits
+  and never tracked. That is not built: there is no such command, and no check or test reaches
+  the network. What such files would have shown the renderer, which is how people and their
+  tools really write a README, is written by hand into a variant of the generated corpus,
+  `readme` (`corpus/variants.mjs`). What is given up: a generator written by the renderer's
+  authors holds the habits they thought of, and a real file surprises in ways it does not.
+- Worth opening again if a fault is found that an example of either specification, or a real
+  file, would have caught.
