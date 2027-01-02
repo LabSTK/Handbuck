@@ -126,7 +126,7 @@ YAML at all.
 
 A heading has a name, so that `report.md#budget` leads to it here and on GitHub. The name is made
 from the heading's text: what it reads as, with the text of links and of code in it, without its
-marks and without images.
+marks and without images. A line ending inside a heading is a space.
 
 1. Every letter becomes lower-case.
 2. Every character is dropped that is not a letter, a digit, `-`, `_` or a space.
@@ -158,7 +158,8 @@ the number.
 ## Links and addresses
 
 An address is checked before it becomes a link or an image, in the form the parser hands it over:
-with `&colon;` and `&#58;` already turned into the characters they stand for.
+with `&colon;` and `&#58;` already turned into the characters they stand for. Spaces around an
+address are not part of it.
 
 | The address | Is |
 |---|---|
