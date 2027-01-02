@@ -177,8 +177,12 @@ name one footnote, the core folds their names as the parser does, with the crate
 for it (`unicase`). What lies inside a `too_deep` block is shown as its source: its links and
 footnotes are not counted.
 
-The names of headings also belong to the whole document. They are left to the profile's
-specification, which says how a name is made.
+The names of headings also belong to the whole document: a heading put above another with the
+same text changes the lower one's name. The profile's specification says how a name is made
+([markdown-profile.md](markdown-profile.md), "The names of headings"). A top-level block
+depends on the name of every heading in it, so parsing gives the headings of the document, at
+any depth, each with its level, what it reads as, its name and its place. A heading inside a
+`too_deep` block is shown as source and has no name.
 
 ### Nesting
 
@@ -289,7 +293,8 @@ After a change the text is parsed again, and the new list of top-level blocks is
 the old one. Two top-level blocks are **the same** when their kind is the same, their bytes are
 the same, and what they depend on (above) is the same in both documents: each link and image
 written as a reference resolved to the same address and title, or to none in both; each footnote
-has a definition in both or in neither, and the same number.
+has a definition in both or in neither, and the same number. Each heading in it has the same
+name.
 
 Each block of the new list gets one of four answers, and each block of the old list that is not
 in the new one a fifth:

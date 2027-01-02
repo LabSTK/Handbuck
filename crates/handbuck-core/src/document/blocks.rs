@@ -10,6 +10,7 @@ use unicase::UniCase;
 use super::NESTING_LIMIT;
 use super::positions::after_line_ending;
 use super::text::BYTE_ORDER_MARK;
+use crate::profile::names::Names;
 
 /// What a block is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,11 +82,41 @@ impl Block {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Fingerprint(pub u64, pub u64);
 
-/// What parsing a text gives: its top-level blocks in order, and the fingerprint of each.
+/// A heading of a document, at any depth, with what the whole document gives it: its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Heading {
+    /// From 1 to 6.
+    pub level: u8,
+    /// What the heading reads as: its text without its marks and without images.
+    pub text: String,
+    /// Its name for links, by the profile's rule.
+    pub name: String,
+    /// Where the heading starts in the text.
+    pub at: usize,
+}
+
+/// The footnotes of a document that are referred to, each with its place in the order in which
+/// they are first referred to. Names are compared as the parser compares them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Footnotes(BTreeMap<UniCase<String>, usize>);
+
+impl Footnotes {
+    /// The place of a footnote in the order of first use, counted from 0. `None` when nothing
+    /// refers to it.
+    pub fn place(&self, name: &str) -> Option<usize> {
+        self.0.get(&UniCase::new(name.to_string())).copied()
+    }
+}
+
+/// What parsing a text gives: its top-level blocks in order, the fingerprint of each, and what
+/// belongs to the whole document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Parsed {
     pub blocks: Vec<Block>,
     pub fingerprints: Vec<Fingerprint>,
+    /// Every heading that is not nested too deep, in the order of the text.
+    pub headings: Vec<Heading>,
+    pub footnotes: Footnotes,
 }
 
 impl Parsed {
@@ -103,12 +134,15 @@ impl Parsed {
     }
 }
 
-fn options() -> Options {
+/// How the parser is set. See "How the parser is set" in `docs/spec/markdown-profile.md`.
+pub(crate) fn options() -> Options {
     Options::ENABLE_TABLES
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_GFM
+        | Options::ENABLE_WIKILINKS
+        | Options::ENABLE_MATH
 }
 
 /// Whether a line is `fence` and then nothing but spaces and tabs.
@@ -138,7 +172,7 @@ fn frontmatter_end(bytes: &[u8], start: usize) -> Option<usize> {
 }
 
 /// The kind of block a tag of the parser opens. `None` for what is inside a block's text.
-fn kind_of(tag: &Tag<'_>) -> Option<BlockKind> {
+pub(crate) fn kind_of(tag: &Tag<'_>) -> Option<BlockKind> {
     Some(match tag {
         Tag::Paragraph => BlockKind::Paragraph,
         Tag::Heading { level, .. } => BlockKind::Heading(*level as u8),
@@ -157,7 +191,7 @@ fn kind_of(tag: &Tag<'_>) -> Option<BlockKind> {
 }
 
 /// Whether the end of a tag closes a block.
-fn closes_a_block(end: &TagEnd) -> bool {
+pub(crate) fn closes_a_block(end: &TagEnd) -> bool {
     matches!(
         end,
         TagEnd::Paragraph
@@ -289,6 +323,8 @@ enum DependsOn<'a> {
     Resolved(Fingerprint),
     /// A reference to a footnote, or the definition of one.
     Footnote(FootnoteName<'a>),
+    /// A heading, by its place among the headings of the document: its name.
+    Name(usize),
 }
 
 /// Something in the text that a block depends on, with where it stands.
@@ -337,6 +373,11 @@ pub fn parse(text: &str) -> Parsed {
     let mut too_deep = 0usize;
     // Each footnote that is referred to, with its place in the order of first use.
     let mut footnotes_in_order: BTreeMap<FootnoteName<'_>, usize> = BTreeMap::new();
+    // The headings, and the one that is open: what it reads as is gathered until it ends.
+    let mut headings: Vec<Heading> = Vec::new();
+    let mut names = Names::new();
+    let mut heading: Option<Heading> = None;
+    let mut images_open = 0usize;
     let close = |block: Block, open: &mut Vec<Block>, top: &mut Vec<Block>| match open.last_mut() {
         Some(parent) => parent.blocks.push(block),
         None => top.push(block),
@@ -352,7 +393,36 @@ pub fn parse(text: &str) -> Parsed {
             continue;
         }
         match event {
+            Event::Text(words) | Event::Code(words) => {
+                if let Some(heading) = heading.as_mut().filter(|_| images_open == 0) {
+                    heading.text.push_str(&words);
+                }
+            }
+            // Math is shown as it is written, dollar signs included.
+            Event::InlineMath(_) | Event::DisplayMath(_) => {
+                if let Some(heading) = heading.as_mut().filter(|_| images_open == 0) {
+                    heading.text.push_str(&text[range]);
+                }
+            }
+            Event::SoftBreak | Event::HardBreak => {
+                if let Some(heading) = heading.as_mut().filter(|_| images_open == 0) {
+                    heading.text.push(' ');
+                }
+            }
+            Event::End(TagEnd::Image) => images_open = images_open.saturating_sub(1),
             Event::Start(tag) => {
+                match &tag {
+                    Tag::Image { .. } => images_open += 1,
+                    Tag::Heading { level, .. } if open.len() < NESTING_LIMIT => {
+                        heading = Some(Heading {
+                            level: *level as u8,
+                            text: String::new(),
+                            name: String::new(),
+                            at: range.start,
+                        });
+                    }
+                    _ => {}
+                }
                 if let Tag::FootnoteDefinition(label) = &tag {
                     uses.push(Use {
                         at: range.start,
@@ -375,7 +445,10 @@ pub fn parse(text: &str) -> Parsed {
                 } = &tag
                     && !matches!(
                         link_type,
-                        LinkType::Inline | LinkType::Autolink | LinkType::Email
+                        LinkType::Inline
+                            | LinkType::Autolink
+                            | LinkType::Email
+                            | LinkType::WikiLink { .. }
                     )
                 {
                     let mut hasher = Hasher::new();
@@ -404,6 +477,14 @@ pub fn parse(text: &str) -> Parsed {
                 }
             }
             Event::End(end) if closes_a_block(&end) => {
+                if let Some(mut ended) = heading.take() {
+                    ended.name = names.name(&ended.text);
+                    uses.push(Use {
+                        at: ended.at,
+                        on: DependsOn::Name(headings.len()),
+                    });
+                    headings.push(ended);
+                }
                 if let Some(block) = open.pop() {
                     close(block, &mut open, &mut top);
                 }
@@ -515,6 +596,10 @@ pub fn parse(text: &str) -> Parsed {
                         }
                         None => hasher.part(b"a footnote nothing refers to"),
                     },
+                    DependsOn::Name(heading) => {
+                        hasher.part(b"name");
+                        hasher.part(headings[*heading].name.as_bytes());
+                    }
                 }
             }
             hasher.finish()
@@ -524,6 +609,13 @@ pub fn parse(text: &str) -> Parsed {
     Parsed {
         blocks,
         fingerprints,
+        headings,
+        footnotes: Footnotes(
+            footnotes_in_order
+                .into_iter()
+                .map(|(name, place)| (UniCase::new(name.into_inner().into_string()), place))
+                .collect(),
+        ),
     }
 }
 
@@ -1052,6 +1144,87 @@ mod tests {
                 "z[^b]\n\np[^a]\n\nq[^b]\n\n[^a]: one\n\n[^b]: two\n",
                 BlockKind::FootnoteDefinition
             )
+        );
+    }
+
+    /// Protects "The names of headings" in the profile: every heading has its name, made from
+    /// what it reads as, and the second of two equal names gets a number.
+    #[test]
+    fn every_heading_has_its_name() {
+        let parsed = parse(
+            "# The *Budget* `2027` [here](x.md) ![a deer](deer.png)\n\n> ## Budget\n\n- item\n\n  ### Budget\n\nBudget\n===\n",
+        );
+        let found: Vec<(u8, &str, &str, usize)> = parsed
+            .headings
+            .iter()
+            .map(|heading| {
+                (
+                    heading.level,
+                    heading.text.as_str(),
+                    heading.name.as_str(),
+                    heading.at,
+                )
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (1, "The Budget 2027 here ", "the-budget-2027-here-", 0),
+                (2, "Budget", "budget", 58),
+                (3, "Budget", "budget-1", 79),
+                (1, "Budget", "budget-2", 91),
+            ]
+        );
+    }
+
+    /// Protects the comparison of two lists of blocks: a heading whose bytes are the same is
+    /// another block when a heading above it takes its name.
+    #[test]
+    fn a_fingerprint_follows_the_name_of_a_heading() {
+        let alone = parse("text\n\n## Budget\n");
+        let second = parse("## Budget\n\ntext\n\n## Budget\n");
+        assert_eq!(alone.fingerprints[0], second.fingerprints[1]);
+        assert_eq!(alone.fingerprints[1], second.fingerprints[0]);
+        assert_ne!(alone.fingerprints[1], second.fingerprints[2]);
+        // A heading inside a quote counts, and the quote is another block for it.
+        let quoted = parse("> ## Budget\n\n## Budget\n");
+        assert_ne!(alone.fingerprints[1], quoted.fingerprints[1]);
+        assert_ne!(
+            parse("> ## Budget\n").fingerprints[0],
+            parse("## Budget\n\n> ## Budget\n").fingerprints[1]
+        );
+    }
+
+    /// Protects "Footnotes" in the profile: a footnote's place in the order of first use can
+    /// be asked by its name, as the parser compares names.
+    #[test]
+    fn the_place_of_a_footnote_can_be_asked() {
+        let parsed = parse("z[^B]\n\np[^a]\n\n[^a]: one\n\n[^b]: two\n\n[^c]: three\n");
+        assert_eq!(parsed.footnotes.place("b"), Some(0));
+        assert_eq!(parsed.footnotes.place("A"), Some(1));
+        assert_eq!(parsed.footnotes.place("c"), None);
+    }
+
+    /// Protects "What is left alone" in the profile: nothing between two dollar signs is read
+    /// as emphasis, and `[[Page]]` is a link, so neither depends on a definition.
+    #[test]
+    fn math_and_wikilinks_are_the_parsers() {
+        let events = |text: &str| -> Vec<String> {
+            Parser::new_ext(text, options())
+                .map(|event| format!("{event:?}"))
+                .collect()
+        };
+        let math = events("$x*y$ and $z*w$\n").join(" ");
+        assert!(
+            math.contains("InlineMath") && !math.contains("Emphasis"),
+            "{math}"
+        );
+        let link = events("[[Page]]\n").join(" ");
+        assert!(link.contains("WikiLink"), "{link}");
+        // A wikilink resolves to no definition: a definition of its name does not change it.
+        assert_eq!(
+            parse("[[Page]]\n").fingerprints[0],
+            parse("[[Page]]\n\n[Page]: /x\n").fingerprints[0]
         );
     }
 }
