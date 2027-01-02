@@ -108,8 +108,33 @@ fn options() -> Options {
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_STRIKETHROUGH
-        | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
         | Options::ENABLE_GFM
+}
+
+/// Whether a line is `fence` and then nothing but spaces and tabs.
+fn is_fence(line: &[u8], fences: &[&[u8]]) -> bool {
+    let line = line.trim_ascii_end();
+    fences.contains(&line)
+}
+
+/// Where the frontmatter of a text ends, when it has some: the first line, at `start`, is
+/// `---`, a later line is `---` or `...`, and at least one line lies between them. The end is
+/// that of the last line's three characters, before what follows them on the line. The parser
+/// is not asked: it also takes such lines further down a document for frontmatter.
+fn frontmatter_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut at = after_line_ending(bytes, start)?;
+    if !is_fence(&bytes[start..at], &[b"---"]) {
+        return None;
+    }
+    let first = at;
+    while at < bytes.len() {
+        let next = after_line_ending(bytes, at).unwrap_or(bytes.len());
+        if is_fence(&bytes[at..next], &[b"---", b"..."]) {
+            return (at > first).then_some(at + 3);
+        }
+        at = next;
+    }
+    None
 }
 
 /// The kind of block a tag of the parser opens. `None` for what is inside a block's text.
@@ -127,7 +152,6 @@ fn kind_of(tag: &Tag<'_>) -> Option<BlockKind> {
         Tag::TableHead => BlockKind::TableHead,
         Tag::TableRow => BlockKind::TableRow,
         Tag::TableCell => BlockKind::TableCell,
-        Tag::MetadataBlock(_) => BlockKind::Frontmatter,
         _ => return None,
     })
 }
@@ -148,7 +172,6 @@ fn closes_a_block(end: &TagEnd) -> bool {
             | TagEnd::TableHead
             | TagEnd::TableRow
             | TagEnd::TableCell
-            | TagEnd::MetadataBlock(_)
     )
 }
 
@@ -283,6 +306,10 @@ pub fn parse(text: &str) -> Parsed {
     } else {
         0
     };
+    // Frontmatter is not given to it either.
+    let frontmatter = frontmatter_end(bytes, skipped).map(|end| skipped..end);
+    let skipped_bytes = skipped;
+    let skipped = frontmatter.as_ref().map_or(skipped, |range| range.end);
     let body = &text[skipped..];
 
     let mut uses: Vec<Use<'_>> = Vec::new();
@@ -298,6 +325,13 @@ pub fn parse(text: &str) -> Parsed {
 
     // The tree as the parser reports it.
     let mut top: Vec<Block> = Vec::new();
+    if let Some(range) = frontmatter {
+        top.push(Block {
+            kind: BlockKind::Frontmatter,
+            range,
+            blocks: Vec::new(),
+        });
+    }
     let mut open: Vec<Block> = Vec::new();
     // While a block that is too deep is open: how many tags are open inside it, itself counted.
     let mut too_deep = 0usize;
@@ -420,6 +454,7 @@ pub fn parse(text: &str) -> Parsed {
     top.sort_by_key(|block| block.range.start);
 
     // A top-level block covers whole lines.
+    let skipped = skipped_bytes;
     let mut after = skipped;
     for block in &mut top {
         let start = line_start(bytes, block.range.start).max(after);
@@ -632,6 +667,52 @@ mod tests {
 
     /// Protects T1: Windows line endings, a `\r` alone and a missing last line ending are
     /// lines like any other.
+    /// Protects the profile's rule for frontmatter (`docs/spec/markdown-profile.md`): only the
+    /// very top of a document holds it, and the same lines further down are what CommonMark
+    /// says they are.
+    #[test]
+    fn frontmatter_is_only_at_the_very_top() {
+        assert_eq!(
+            shape("---\ntitle: x\n---\ntext\n"),
+            "frontmatter 0..17\nparagraph 17..22\n"
+        );
+        // Blank lines inside it, `...` as its last line, and spaces after the dashes.
+        assert_eq!(
+            shape("--- \na: b\n\nc: d\n...  \ntext\n"),
+            "frontmatter 0..22\nparagraph 22..27\n"
+        );
+        assert_eq!(
+            shape("\u{feff}---\r\na: b\r\n---\r\n"),
+            "frontmatter 3..19\n"
+        );
+        // Further down, and under a blank line: a rule, and a heading underlined with dashes.
+        assert_eq!(
+            shape("# h\n\n---\nlater: x\n---\n"),
+            "heading(1) 0..4\nrule 5..9\nheading(2) 9..22\n"
+        );
+        assert_eq!(
+            shape("\n---\ntitle: a\n---\n"),
+            "rule 1..5\nheading(2) 5..18\n"
+        );
+        // Nothing between the two lines, no second line, more than three dashes: no frontmatter.
+        assert_eq!(
+            shape("---\n---\ntext\n"),
+            "rule 0..4\nrule 4..8\nparagraph 8..13\n"
+        );
+        assert_eq!(
+            shape("---\ntitle: a\n\ntext\n"),
+            "rule 0..4\nparagraph 4..13\nparagraph 14..19\n"
+        );
+        assert_eq!(shape("----\na: b\n---\n"), "rule 0..5\nheading(2) 5..14\n");
+        for text in [
+            "---\na: b\n---\ntext\n",
+            "--- \na: b\n\nc: d\n...  \ntext\n",
+            "---\n---\n",
+        ] {
+            assert_eq!(put_together(text), text);
+        }
+    }
+
     #[test]
     fn every_kind_of_line_ending_ends_a_line_of_a_block() {
         assert_eq!(

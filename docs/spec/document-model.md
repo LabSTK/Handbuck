@@ -72,9 +72,11 @@ A conversion fails with a code and never guesses:
 
 ## Blocks
 
-Parsing the text gives a tree of blocks. The parser is `pulldown-cmark`, with tables, task lists,
-strikethrough, footnotes, frontmatter and GitHub's callouts switched on, so that the blocks are
-those of the Markdown profile. A byte-order mark is not given to the parser.
+Parsing the text gives a tree of blocks. The parser is `pulldown-cmark`, set as the Markdown
+profile says ([markdown-profile.md](markdown-profile.md), "How the parser is set"), so that the
+blocks are those of the profile. A byte-order mark is not given to the parser. Neither is
+frontmatter: the core finds it by the profile's rule, only at the very top of a document, and
+the parser reads what follows it.
 
 ### The kinds
 
@@ -91,7 +93,7 @@ those of the Markdown profile. A byte-order mark is not given to the parser.
 | `table_head`, `table_row` | The first line of a table; a later line. The line of dashes between them is in neither | `table_cell` |
 | `table_cell` | One cell | No |
 | `rule` | A horizontal rule | No |
-| `frontmatter` | The settings between `---` lines at the top | No |
+| `frontmatter` | The settings between `---` lines at the very top. Always a top-level block, and the first | No |
 | `footnote_definition` | `[^name]: …` | Yes |
 | `link_definition` | `[name]: address`, where it is the definition the parser uses for that name | No |
 | `source` | Text the parser gave no block for. It is shown as its source | No |
@@ -131,8 +133,7 @@ ranges:
   indentation of its later lines.
 - The range of a list, of a list item and of a footnote definition inside another block may end
   with blank lines that follow it, as far as its parent reaches.
-- A fenced code block and frontmatter inside another block end at their last fence, before its
-  line ending.
+- A fenced code block inside another block ends at its last fence, before its line ending.
 
 A top-level block has none of these exceptions, because its range is set by the rule above and
 not by the parser. The rule has one cost: blank lines at the end of a code block or an HTML block
