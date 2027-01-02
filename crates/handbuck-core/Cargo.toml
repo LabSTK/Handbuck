@@ -26,6 +26,10 @@ ts-rs = { version = "12", optional = true, features = ["no-serde-warnings"] }
 [dev-dependencies]
 # Property tests. Without its default features it starts no other program and writes no file.
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+# The judge of the core's HTML in the tests: an HTML reader that is not our own reads what the
+# core wrote, and the tests fail on a tag, an attribute or an address that is not on the list
+# (decision record 0005). It is already among the app's crates, through Tauri.
+html5ever = "=0.40.1"
 
 [lints]
 workspace = true

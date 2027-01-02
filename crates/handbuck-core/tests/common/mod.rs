@@ -2,6 +2,8 @@
 //! property tests are run.
 #![allow(dead_code)]
 
+pub mod judge;
+
 use std::ops::Range;
 
 use handbuck_core::document::{
@@ -309,4 +311,26 @@ pub fn conflicts_are_where_outsides_text_stands(base: &str, inside: &str, outsid
         assert!(inside.contains(&conflict.inside), "not inside's text");
         after = conflict.range.end;
     }
+}
+
+/// What must hold for the HTML of any text (T6, T9, and the property of the brief that every
+/// block of every corpus document renders): every block is in one piece, every piece holds
+/// only what is on the profile's lists, by the judge, and the first pieces asked for alone are
+/// the first pieces of the whole. Returns how many pieces the text has.
+pub fn check_rendering(text: &str) -> usize {
+    use handbuck_core::profile::{Settings, render};
+    let parsed = parse(text);
+    let count = parsed.blocks.len();
+    let settings = Settings::default();
+    let whole = render(text, &parsed, &settings, 0..count);
+    let mut at = 0;
+    for piece in &whole {
+        assert_eq!(piece.blocks.start, at);
+        at = piece.blocks.end;
+        judge::hold(&piece.html, "a piece of the text");
+    }
+    assert_eq!(at, count);
+    let first = render(text, &parsed, &settings, 0..count.min(40));
+    assert_eq!(first[..], whole[..first.len()]);
+    whole.len()
 }

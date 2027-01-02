@@ -721,6 +721,27 @@ mod tests {
         assert_eq!(shown[RUN_LIMIT], "&lt;/details&gt;");
     }
 
+    /// Protects T9 and the limit on looking for runs: the blocks looked at in vain are counted,
+    /// and once the count is used up no further run is looked for. A document built of tags
+    /// nobody closes therefore costs what its size allows, and no more.
+    #[test]
+    fn looking_for_runs_that_have_no_end_is_held_to_its_count() {
+        let with = |unclosed: usize| {
+            format!(
+                "{}{}<details>\n\nx\n\n</details>\n",
+                "<div>\n\n".repeat(unclosed),
+                "p\n\n".repeat(1200)
+            )
+        };
+        // 500 tags nobody closes cost 500,000 looks: the run at the end is still found.
+        let found = pieces(&with(500));
+        assert_eq!(found.last(), Some(&(1700..1703)));
+        // 1,100 of them would cost 1,100,000, and the count for 2,303 blocks is 1,036,848.
+        let given_up = pieces(&with(1100));
+        assert_eq!(given_up.len(), 2303);
+        assert_eq!(given_up.last(), Some(&(2302..2303)));
+    }
+
     /// Protects the speed rule that only what is on screen is asked for: the pieces of some
     /// blocks are the pieces the whole document gives for them, and a block inside a run
     /// brings its whole run.

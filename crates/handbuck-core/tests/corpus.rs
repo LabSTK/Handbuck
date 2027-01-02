@@ -8,7 +8,8 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::{
-    Counted, check_blocks, check_operation, comparing_and_applying_gives_the_new_list, every_block,
+    Counted, check_blocks, check_operation, check_rendering,
+    comparing_and_applying_gives_the_new_list, every_block,
     merging_with_an_unchanged_side_gives_the_other, the_difference_gives_the_new_text,
 };
 use handbuck_core::document::{Document, LineEnding, parse};
@@ -80,6 +81,9 @@ fn check_document(parts: &[String], file: &Path) -> usize {
 
     // T1: the blocks and the gaps are the text again.
     check_blocks(&text);
+
+    // T6 and T9: every block renders, and the HTML holds only what is on the profile's lists.
+    check_rendering(&text);
 
     // T2: every block, at every depth, is deleted, and every seventh is replaced as well. The
     // rest of the document is compared byte for byte each time, and the inverse undoes it.

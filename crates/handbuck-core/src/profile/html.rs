@@ -7,6 +7,8 @@
 //! tag can therefore show something oddly, and cannot put a tag on the page that is not on the
 //! list.
 
+use std::collections::BTreeMap;
+
 use super::addresses::{self, Kind, Use};
 use super::escape;
 
@@ -77,10 +79,45 @@ pub(crate) const ALLOWED: [&str; 61] = [
 /// The allowed tags that hold nothing and are never closed.
 const VOID: [&str; 4] = ["br", "hr", "img", "wbr"];
 
-/// The raw tags that are open, innermost last, with what was written so far.
+/// The raw tags that are open, innermost last.
 #[derive(Debug, Default)]
 pub(crate) struct Open {
     pub tags: Vec<&'static str>,
+    /// How many of each name are open, so that a closing tag with nothing to close is known
+    /// without a search: ten thousand of them cost ten thousand steps, whatever is open.
+    each: BTreeMap<&'static str, usize>,
+}
+
+impl Open {
+    fn push(&mut self, name: &'static str) {
+        self.tags.push(name);
+        *self.each.entry(name).or_insert(0) += 1;
+    }
+
+    /// Closes the innermost open tag of a name and every tag opened inside it, and gives them
+    /// innermost first. Empty when no tag of that name is open.
+    fn close(&mut self, name: &'static str) -> Vec<&'static str> {
+        if self.each.get(name).copied().unwrap_or(0) == 0 {
+            return Vec::new();
+        }
+        let at = self
+            .tags
+            .iter()
+            .rposition(|tag| *tag == name)
+            .unwrap_or(self.tags.len());
+        let closed: Vec<&'static str> = self.tags.drain(at..).rev().collect();
+        for tag in &closed {
+            if let Some(count) = self.each.get_mut(tag) {
+                *count -= 1;
+            }
+        }
+        closed
+    }
+
+    fn close_every(&mut self) -> Vec<&'static str> {
+        self.each.clear();
+        self.tags.drain(..).rev().collect()
+    }
 }
 
 /// Writes raw HTML through the allowed list. `open` holds the raw tags that are open where this
@@ -112,19 +149,20 @@ pub(crate) fn write(
                 Some(tag) => {
                     out.push_str(&tag);
                     if !VOID.contains(&name) {
-                        open.tags.push(name);
+                        open.push(name);
                     }
                 }
                 None => escape::text_of_html(out, source),
             },
-            Piece::Closing(name) => match open.tags.iter().rposition(|tag| *tag == name) {
-                Some(at) => {
-                    for tag in open.tags.drain(at..).rev() {
-                        out.push_str(&format!("</{tag}>"));
-                    }
+            Piece::Closing(name) => {
+                let closed = open.close(name);
+                if closed.is_empty() {
+                    escape::text_of_html(out, source);
                 }
-                None => escape::text_of_html(out, source),
-            },
+                for tag in closed {
+                    out.push_str(&format!("</{tag}>"));
+                }
+            }
             Piece::Text => escape::text_of_html(out, source),
         }
     }
@@ -164,11 +202,9 @@ pub(crate) fn effects(html: &str) -> Vec<Effect> {
 pub(crate) fn apply(effects: &[Effect], open: &mut Open) {
     for effect in effects {
         match effect {
-            Effect::Opens(name) => open.tags.push(name),
+            Effect::Opens(name) => open.push(name),
             Effect::Closes(name) => {
-                if let Some(at) = open.tags.iter().rposition(|tag| tag == name) {
-                    open.tags.truncate(at);
-                }
+                open.close(name);
             }
         }
     }
@@ -176,7 +212,7 @@ pub(crate) fn apply(effects: &[Effect], open: &mut Open) {
 
 /// Closes every raw tag that is still open, innermost first.
 pub(crate) fn close_all(out: &mut String, open: &mut Open) {
-    for tag in open.tags.drain(..).rev() {
+    for tag in open.close_every() {
         out.push_str(&format!("</{tag}>"));
     }
 }
@@ -591,8 +627,10 @@ mod tests {
             "<img src=\"data:image/svg+xml,x\">",
             "<img src=\"mailto:a@example.org\">",
         ] {
-            let html = shown(tag);
-            assert!(!html.contains('<'), "{tag} gave {html}");
+            // The tag is shown as text, whole: nothing of it is dropped (T3).
+            let mut as_text = String::new();
+            escape::text_of_html(&mut as_text, tag);
+            assert_eq!(shown(tag), as_text, "{tag}");
         }
         // The first of two attributes of one name is the one a browser reads.
         assert_eq!(

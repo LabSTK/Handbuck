@@ -27,8 +27,26 @@ fn reference(words: &str) -> Option<usize> {
             (rest, |character| character.is_ascii_alphanumeric())
         };
     let length = digits.find(|character| !is_digit(character))?;
-    (length > 0 && length <= 32 && digits[length..].starts_with(';'))
-        .then(|| words.len() - digits.len() + length + 1)
+    if length == 0 || length > 32 || !digits[length..].starts_with(';') {
+        return None;
+    }
+    // A number must be the number of a character that can be shown: no control character, no
+    // half of a pair, nothing past the last character, and none of the numbers Unicode keeps
+    // free. HTML reads every other number as a mistake.
+    if rest.starts_with('#') {
+        let radix = if rest.len() - digits.len() == 2 {
+            16
+        } else {
+            10
+        };
+        let number = u32::from_str_radix(&digits[..length], radix).ok()?;
+        let character = char::from_u32(number)?;
+        let kept_free = (0xfdd0..=0xfdef).contains(&number) || number & 0xfffe == 0xfffe;
+        if character.is_control() || kept_free {
+            return None;
+        }
+    }
+    Some(words.len() - digits.len() + length + 1)
 }
 
 /// Writes text from raw HTML: as [`text`], but a character written by name or by number stays
@@ -140,6 +158,21 @@ mod tests {
         assert_eq!(
             out,
             "&copy; &#169; &#xA9; &amp;bogus &amp;amp &amp;; &amp;#; &amp;#x; a&amp;b&lt;c&gt; &quot;q&quot; &lt;"
+        );
+    }
+
+    /// Protects the HTML the core writes being well formed: a number that is no character to
+    /// show stays the characters it is written with.
+    #[test]
+    fn a_number_that_is_no_character_is_text() {
+        let mut out = String::new();
+        text_of_html(
+            &mut out,
+            "&#0; &#x1; &#xD800; &#x110000; &#xFFFE; &#xFDD0; &#99999999999; &#x1F98C;",
+        );
+        assert_eq!(
+            out,
+            "&amp;#0; &amp;#x1; &amp;#xD800; &amp;#x110000; &amp;#xFFFE; &amp;#xFDD0; &amp;#99999999999; &#x1F98C;"
         );
     }
 
