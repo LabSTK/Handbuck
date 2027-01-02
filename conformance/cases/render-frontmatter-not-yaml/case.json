@@ -1,0 +1,4 @@
+{
+  "kind": "render",
+  "protects": "The brief and T3: frontmatter that is not YAML is shown as its source, with no error"
+}

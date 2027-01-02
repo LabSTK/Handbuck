@@ -1,0 +1,4 @@
+{
+  "kind": "render",
+  "protects": "The profile, \"Frontmatter\": settings, lists in both forms, quotes taken off, a comment line, an empty value, and every value shown as it is written"
+}

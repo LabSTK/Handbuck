@@ -12,7 +12,8 @@ mod order;
 mod positions;
 mod text;
 
-pub use blocks::{Block, BlockKind, Fingerprint, Parsed, parse};
+pub use blocks::{Block, BlockKind, Fingerprint, Footnotes, Heading, Parsed, parse};
+pub(crate) use blocks::{closes_a_block, kind_of, options, parsed_from};
 pub use case::run_edit_case;
 pub use compare::{Answer, BlockKey, Compared, Comparison, Held, NewKeys, compare, hold};
 pub use difference::{Searched, difference, difference_and_its_work};

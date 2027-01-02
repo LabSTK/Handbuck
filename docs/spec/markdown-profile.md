@@ -44,9 +44,9 @@ stays byte for byte as it was read ([document-model.md](document-model.md)).
 |---|---|---|
 | Emphasis | `*text*` or `_text_` | Italic |
 | Strong emphasis | `**text**` or `__text__` | Bold |
-| Strikethrough | `~~text~~` or `~text~` | Struck through |
+| Strikethrough | `~~text~~` or `~text~`, around whole words | Struck through |
 | Code | `` `text` `` | Code |
-| Link | `[text](address "Title")`, `[text][name]`, `[name]`, `<https://example.org>` | A link. The title is its tooltip |
+| Link | `[text](address "Title")`, `[text][name]`, `[name]`, `<https://example.org>`, `<ada@example.org>` | A link. The title is its tooltip. The last form writes to that address |
 | Link to another document | A relative link: `[the report](../report.md)`, `[the budget](report.md#budget)` | A link that opens that document, at that heading |
 | Image | `![description](pic.png "Title")` | The image (below) |
 | Line break | A backslash at the end of a line, or two spaces there | A line break |
@@ -248,7 +248,8 @@ The rules:
   with nothing open to close is shown as text. What is shown is therefore always whole, and a
   `<b>` someone forgot to close cannot make the rest of a document bold.
 - Text inside a block of HTML is shown as text. Markdown is not read there, as in CommonMark:
-  it is read again after a blank line.
+  it is read again after a blank line. A character written by name, `&copy;`, stays as it is
+  written and is shown as the character.
 
 **The core writes every tag of its HTML itself.** Nothing of a document is copied into the HTML
 as it stands. A tag from the document is read into its name and its attributes, each is looked up
@@ -282,6 +283,11 @@ of the outer one.
 A run holds at most **1,000 top-level blocks**; the number is a starting value. Where no block
 closes the tag within that, there is no run: the tag is closed at the end of its own block, as
 any tag is.
+
+Looking for the end of a run that has none costs up to 1,000 blocks each time, so it is counted.
+Once the blocks looked at in vain pass 1,000,000 and 16 for every top-level block of the
+document, no further run is looked for, and every later block is shown by itself. Only a
+document built of thousands of tags that nobody closes gets there.
 
 ## What the core hands to the interface
 
@@ -326,14 +332,20 @@ not from the start of the document, so that a line typed further up does not cha
 HTML.
 
 **The outline** of a document is the list of its headings in order, each with its level, its
-text, its name and the key of its block, and the list of its spots, each with its name and the
-key of its block.
+text, its name and its top-level block, and the list of its spots, each with its name and its
+top-level block. The core names a block by its place in the document; whoever holds the keys
+turns the place into a key.
+
+**Some of a document.** The pieces can be asked for some top-level blocks only, which is how a
+view shows what is on screen. A block inside a run brings the whole run. The pieces are then
+exactly those the whole document gives for these blocks.
 
 ## Limits
 
 | Limit | Value | Beyond it |
 |---|---|---|
 | A run of blocks | 1,000 top-level blocks | No run: the tag is closed at the end of its block |
+| Looking for runs that have no end | 1,000,000 blocks, and 16 for every top-level block | No further run is looked for |
 | Everything in [document-model.md](document-model.md), "Limits" | | As said there |
 
 ## How the parser is set

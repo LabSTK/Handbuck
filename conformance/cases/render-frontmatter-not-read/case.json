@@ -1,0 +1,4 @@
+{
+  "kind": "render",
+  "protects": "The brief and T3: frontmatter with a setting inside a setting is shown as its source, with no error"
+}

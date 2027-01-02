@@ -1,0 +1,4 @@
+{
+  "kind": "render",
+  "protects": "T6 and the profile, \"Raw HTML\": allowed tags are shown, a tag off the list is text, an attribute off the list is left out, an open tag is closed, an HTML comment is a note"
+}

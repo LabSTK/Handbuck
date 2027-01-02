@@ -333,6 +333,17 @@ struct Use<'a> {
     on: DependsOn<'a>,
 }
 
+/// Where the part of a text starts that the parser is given: after a byte-order mark and
+/// after frontmatter.
+pub(crate) fn parsed_from(text: &str) -> usize {
+    let skipped = if text.starts_with(BYTE_ORDER_MARK) {
+        BYTE_ORDER_MARK.len_utf8()
+    } else {
+        0
+    };
+    frontmatter_end(text.as_bytes(), skipped).unwrap_or(skipped)
+}
+
 /// Parses a text into blocks.
 pub fn parse(text: &str) -> Parsed {
     let bytes = text.as_bytes();

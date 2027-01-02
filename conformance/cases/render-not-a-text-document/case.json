@@ -1,0 +1,4 @@
+{
+  "kind": "render",
+  "protects": "T9: bytes that are no text are no document, and rendering says so with the code"
+}

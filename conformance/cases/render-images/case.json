@@ -1,0 +1,4 @@
+{
+  "kind": "render",
+  "protects": "T7 and the profile, \"Images\": a local image is a path, a remote one is marked, and neither has an address the page would load"
+}

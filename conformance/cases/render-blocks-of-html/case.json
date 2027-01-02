@@ -1,0 +1,4 @@
+{
+  "kind": "render",
+  "protects": "T6 and the profile, \"Raw HTML\": a block of HTML is shown through the list, Markdown is not read in it, a script is text, and an HTML comment over lines is a note"
+}

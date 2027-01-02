@@ -1,0 +1,4 @@
+{
+  "kind": "render",
+  "protects": "T1 at the level of rendering: a byte-order mark and Windows line endings change nothing that is shown"
+}

@@ -1,0 +1,4 @@
+{
+  "kind": "render",
+  "protects": "The profile: bulleted and numbered lists, a list inside an item, the number a list starts at, and items with blank lines between them"
+}

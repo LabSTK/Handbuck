@@ -1,0 +1,4 @@
+{
+  "kind": "render",
+  "protects": "The profile, \"Raw HTML\": a tag that no later block closes is closed at the end of its block, and a closing tag with nothing to close is text"
+}

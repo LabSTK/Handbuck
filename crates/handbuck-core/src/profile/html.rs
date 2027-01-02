@@ -131,6 +131,49 @@ pub(crate) fn write(
     escape::text_of_html(out, rest);
 }
 
+/// What a piece of raw HTML does to the tags that are open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Effect {
+    Opens(&'static str),
+    Closes(&'static str),
+}
+
+/// What a piece of raw HTML opens and closes, in order, as [`write`] would.
+pub(crate) fn effects(html: &str) -> Vec<Effect> {
+    let mut effects = Vec::new();
+    let mut rest = html;
+    while let Some(at) = rest.find('<') {
+        rest = &rest[at..];
+        let (piece, length) = piece(rest);
+        rest = &rest[length..];
+        match piece {
+            Piece::Opening(name, attributes)
+                if !VOID.contains(&name)
+                    && opening(name, &attributes, &mut Vec::new()).is_some() =>
+            {
+                effects.push(Effect::Opens(name));
+            }
+            Piece::Closing(name) => effects.push(Effect::Closes(name)),
+            _ => {}
+        }
+    }
+    effects
+}
+
+/// Applies effects to the tags that are open, as [`write`] would.
+pub(crate) fn apply(effects: &[Effect], open: &mut Open) {
+    for effect in effects {
+        match effect {
+            Effect::Opens(name) => open.tags.push(name),
+            Effect::Closes(name) => {
+                if let Some(at) = open.tags.iter().rposition(|tag| tag == name) {
+                    open.tags.truncate(at);
+                }
+            }
+        }
+    }
+}
+
 /// Closes every raw tag that is still open, innermost first.
 pub(crate) fn close_all(out: &mut String, open: &mut Open) {
     for tag in open.tags.drain(..).rev() {

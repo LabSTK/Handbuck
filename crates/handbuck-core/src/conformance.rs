@@ -37,6 +37,7 @@ pub fn produce(kind: &str, input: &[u8]) -> Option<Vec<u8>> {
             Some(crate::bridge::handle_json(&request).into_bytes())
         }
         "edit" => Some(crate::document::run_edit_case(input)),
+        "render" | "render_captions" | "outline" => Some(crate::profile::run_case(kind, input)),
         _ => None,
     }
 }

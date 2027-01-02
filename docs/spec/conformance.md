@@ -25,8 +25,14 @@ and an editor must not add a line ending to a file that has none.
 | `request` | One request of the `Bridge`, as it would be sent ([bridge.md](bridge.md)) | The response, as the core writes it: JSON on one line, with no line ending |
 | `edit` | A document and operations, as JSON: `{ "document": "…", "operations": [{ "start", "end", "text", "author", "revision" }] }`, with positions in UTF-16 code units ([document-model.md](document-model.md), "Edit cases") | The document's bytes after every operation, exactly: a byte-order mark, the line endings and a missing last line ending are part of what is compared. Or `refused N CODE` for the first operation that is refused, `refused document CODE`, or `bad_case`, each with no line ending |
 
-The kind for rendering (a document, and the HTML it must give) is added by the phase that builds
-the renderer.
+| `render` | A document, as its bytes ([markdown-profile.md](markdown-profile.md)) | The HTML of every piece of the document in order, each followed by one `\n`. A piece is a top-level block or a run of them; a block that shows nothing, such as a link definition, gives an empty line. Or `refused document CODE`, with no line ending, when the bytes are no document |
+| `render_captions` | The same | The same, with the setting that shows the title of an image as a caption |
+| `outline` | The same | The outline as JSON on one line, with no line ending: `{"headings":[{"level","text","name","block"}],"spots":[{"name","block"}]}`, where `block` is the place of the top-level block in the document, counted from 0 |
+
+The rendering cases are written for Handbuck, by hand
+([decision 0006](../adr/0006-the-rendering-cases-are-our-own.md)). The HTML of a piece may hold
+line endings of its own, inside a code block for one; the expected file is therefore read as
+bytes and not as lines.
 
 The document of an edit case is written inside JSON so that the case stays one input file. A
 `\r\n`, a byte-order mark (`\ufeff`) and an emoji are then visible in the file and cannot be

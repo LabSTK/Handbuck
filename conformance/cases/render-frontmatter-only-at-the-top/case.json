@@ -1,0 +1,4 @@
+{
+  "kind": "render",
+  "protects": "The profile, \"Frontmatter\": the same lines further down a document are a rule and a heading"
+}
