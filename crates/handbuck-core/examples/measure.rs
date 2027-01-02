@@ -1,4 +1,4 @@
-//! Times the document model on documents given as files, for `benchmarks/run.mjs`.
+//! Times the document model and the renderer on documents given as files, for `benchmarks/run.mjs`.
 //!
 //!   cargo run --release -p handbuck-core --example measure -- NAME=FILE [NAME=FILE …]
 //!
@@ -12,9 +12,12 @@ use handbuck_core::document::{
     Author, BlockKey, Document, NewKeys, Operation, OperationInUnits, Replacement, compare, hold,
     parse, units_in,
 };
+use handbuck_core::profile::{Settings, render};
 
 /// How often each measure is taken. One more run is made first and left out.
 const RUNS: usize = 50;
+/// How many top-level blocks a first screenful is taken to be.
+const SCREENFUL: usize = 40;
 
 struct Counted(u64);
 
@@ -53,6 +56,35 @@ fn measure(name: &str, bytes: Vec<u8>) {
         }
     }
     report("parse", name, &parsing);
+
+    // The first screenful as HTML: the pieces of the first blocks, from a document that is
+    // parsed already. Then one block in the middle, as after a change to it.
+    let parsed = parse(document.text());
+    let settings = Settings::default();
+    let screenful = 0..parsed.blocks.len().min(SCREENFUL);
+    let middle_block = parsed.blocks.len() / 2;
+    let (mut first_screens, mut blocks) = (Vec::with_capacity(RUNS), Vec::with_capacity(RUNS));
+    for run in 0..=RUNS {
+        let started = Instant::now();
+        let pieces = render(document.text(), &parsed, &settings, screenful.clone());
+        let first_screen = milliseconds(started);
+        assert!(!pieces.is_empty());
+        let started = Instant::now();
+        let pieces = render(
+            document.text(),
+            &parsed,
+            &settings,
+            middle_block..middle_block + 1,
+        );
+        let block = milliseconds(started);
+        assert!(!pieces.is_empty());
+        if run > 0 {
+            first_screens.push(first_screen);
+            blocks.push(block);
+        }
+    }
+    report("render-first-screen", name, &first_screens);
+    report("render-one-block", name, &blocks);
 
     // One keystroke in the middle of the document, with its position in bytes: the operation,
     // then parsing the whole document again and comparing the new list of blocks with the old
